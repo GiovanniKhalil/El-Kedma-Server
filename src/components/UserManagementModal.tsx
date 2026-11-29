@@ -772,35 +772,37 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
         <div className="px-6 pt-4 bg-stone-50 dark:bg-[#250d18] border-b border-amber-200/80 dark:border-[#3e1423] flex items-center justify-between gap-2 flex-wrap">
           <div className="flex gap-2 flex-wrap">
             <button
+              type="button"
               onClick={() => {
                 setActiveSubTab('list');
                 setEditingUser(null);
                 setActionErrorMsg(null);
               }}
-              className={`pb-2.5 px-3 font-bold text-xs border-b-2 flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`pb-2.5 px-2.5 font-bold text-xs sm:text-sm border-b-2 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                 activeSubTab === 'list'
-                  ? 'border-churchgold-500 text-burgundy-900 dark:text-churchgold-300'
+                  ? 'border-churchgold-500 text-burgundy-900 dark:text-churchgold-300 font-black'
                   : 'border-transparent text-slate-500 dark:text-stone-400 hover:text-slate-800'
               }`}
             >
-              <Users className="w-4 h-4" />
-              <span>قائمة الحسابات ({users.length})</span>
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>الحسابات ({users.length})</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 setActiveSubTab('pending');
                 setEditingUser(null);
                 setActionErrorMsg(null);
               }}
-              className={`pb-2.5 px-3 font-bold text-xs border-b-2 flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`pb-2.5 px-2.5 font-bold text-xs sm:text-sm border-b-2 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                 activeSubTab === 'pending'
-                  ? 'border-churchgold-500 text-burgundy-900 dark:text-churchgold-300'
+                  ? 'border-churchgold-500 text-burgundy-900 dark:text-churchgold-300 font-black'
                   : 'border-transparent text-slate-500 dark:text-stone-400 hover:text-slate-800'
               }`}
             >
-              <Clock className="w-4 h-4" />
-              <span>طلبات التسجيل</span>
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>طلبات جديدة</span>
               {pendingOnly.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-burgundy-950 text-[10px] font-black">
                   {pendingOnly.length}
@@ -809,19 +811,20 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 setActiveSubTab('add');
                 setEditingUser(null);
                 setActionErrorMsg(null);
               }}
-              className={`pb-2.5 px-3 font-bold text-xs border-b-2 flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`pb-2.5 px-2.5 font-bold text-xs sm:text-sm border-b-2 flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                 activeSubTab === 'add'
-                  ? 'border-churchgold-500 text-burgundy-900 dark:text-churchgold-300'
+                  ? 'border-churchgold-500 text-burgundy-900 dark:text-churchgold-300 font-black'
                   : 'border-transparent text-slate-500 dark:text-stone-400 hover:text-slate-800'
               }`}
             >
-              <UserPlus className="w-4 h-4" />
-              <span>إنشاء حساب خادم جديد</span>
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              <span>إضافة خادم</span>
             </button>
 
             {activeSubTab === 'edit' && editingUser && (

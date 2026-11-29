@@ -539,21 +539,23 @@ export const SupervisorsAttendanceTab: React.FC = () => {
             {/* Quick Bulk Actions */}
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => handleBulkAction('present')}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer"
-                title="تسجيل جميع القيادات المعروضة حاضرين بلمسة واحدة"
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                title="تسجيل جميع القيادات المعروضة حاضرين"
               >
-                <Check className="w-3.5 h-3.5" />
-                <span>تسجيل الكل حاضر ✔</span>
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span>تحضير الكل</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => handleBulkAction('absent')}
-                className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 text-xs font-bold transition-all cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 text-xs font-black transition-all cursor-pointer whitespace-nowrap"
                 title="تسجيل جميع القيادات المعروضة غائبين"
               >
-                <X className="w-3.5 h-3.5" />
-                <span>تسجيل الكل غائب</span>
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span>تغييب الكل</span>
               </button>
             </div>
           </div>

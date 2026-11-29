@@ -378,16 +378,16 @@ export const BirthdayWidget: React.FC<{ isOpen: boolean; onClose: () => void }> 
             <button
               type="button"
               onClick={() => setActiveTab('today')}
-              className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer border whitespace-nowrap ${
+              className={`py-2 px-2 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1 transition-all cursor-pointer border whitespace-nowrap ${
                 activeTab === 'today'
                   ? 'bg-[#7A1523] text-[#FAF7F2] border-[#D4AF37] shadow-sm'
                   : 'bg-white dark:bg-[#240b17] text-[#7A1523] dark:text-stone-200 border-[#D4AF37]/30 hover:border-[#7A1523]/50'
               }`}
             >
-              <Sparkles className={`w-4 h-4 shrink-0 ${activeTab === 'today' ? 'text-[#D4AF37]' : 'text-[#7A1523] dark:text-[#D4AF37]'}`} />
+              <Sparkles className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'today' ? 'text-[#D4AF37]' : 'text-[#7A1523] dark:text-[#D4AF37]'}`} />
               <span>اليوم</span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black tabular-nums ${
                   activeTab === 'today'
                     ? 'bg-[#D4AF37] text-[#3F0810]'
                     : 'bg-[#7A1523]/10 dark:bg-[#7A1523]/40 text-[#7A1523] dark:text-[#F3E3B3]'
@@ -400,16 +400,16 @@ export const BirthdayWidget: React.FC<{ isOpen: boolean; onClose: () => void }> 
             <button
               type="button"
               onClick={() => setActiveTab('month')}
-              className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer border whitespace-nowrap ${
+              className={`py-2 px-2 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1 transition-all cursor-pointer border whitespace-nowrap ${
                 activeTab === 'month'
                   ? 'bg-[#7A1523] text-[#FAF7F2] border-[#D4AF37] shadow-sm'
                   : 'bg-white dark:bg-[#240b17] text-[#7A1523] dark:text-stone-200 border-[#D4AF37]/30 hover:border-[#7A1523]/50'
               }`}
             >
-              <Calendar className={`w-4 h-4 shrink-0 ${activeTab === 'month' ? 'text-[#D4AF37]' : 'text-[#7A1523] dark:text-[#D4AF37]'}`} />
-              <span>الشهري</span>
+              <Calendar className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'month' ? 'text-[#D4AF37]' : 'text-[#7A1523] dark:text-[#D4AF37]'}`} />
+              <span>الشهر</span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black tabular-nums ${
                   activeTab === 'month'
                     ? 'bg-[#D4AF37] text-[#3F0810]'
                     : 'bg-[#7A1523]/10 dark:bg-[#7A1523]/40 text-[#7A1523] dark:text-[#F3E3B3]'
@@ -422,14 +422,23 @@ export const BirthdayWidget: React.FC<{ isOpen: boolean; onClose: () => void }> 
             <button
               type="button"
               onClick={() => setActiveTab('annual')}
-              className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer border whitespace-nowrap ${
+              className={`py-2 px-2 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1 transition-all cursor-pointer border whitespace-nowrap ${
                 activeTab === 'annual'
                   ? 'bg-[#7A1523] text-[#FAF7F2] border-[#D4AF37] shadow-sm'
                   : 'bg-white dark:bg-[#240b17] text-[#7A1523] dark:text-stone-200 border-[#D4AF37]/30 hover:border-[#7A1523]/50'
               }`}
             >
-              <CalendarDays className={`w-4 h-4 shrink-0 ${activeTab === 'annual' ? 'text-[#D4AF37]' : 'text-[#7A1523] dark:text-[#D4AF37]'}`} />
-              <span>السنوي (12 شهر)</span>
+              <CalendarDays className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'annual' ? 'text-[#D4AF37]' : 'text-[#7A1523] dark:text-[#D4AF37]'}`} />
+              <span>السنة</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black tabular-nums ${
+                  activeTab === 'annual'
+                    ? 'bg-[#D4AF37] text-[#3F0810]'
+                    : 'bg-[#7A1523]/10 dark:bg-[#7A1523]/40 text-[#7A1523] dark:text-[#F3E3B3]'
+                }`}
+              >
+                {allEntries.length}
+              </span>
             </button>
           </div>
 

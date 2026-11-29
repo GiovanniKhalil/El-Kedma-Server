@@ -344,8 +344,8 @@ export const LoginPage: React.FC = () => {
                   : 'text-slate-700 dark:text-stone-300 hover:text-burgundy-900 dark:hover:text-white'
               }`}
             >
-              <UserPlus className="w-4 h-4 text-churchgold-300" />
-              <span>تسجيل خادم جديد</span>
+              <UserPlus className="w-4 h-4 text-churchgold-300 shrink-0" />
+              <span className="whitespace-nowrap">خادم جديد</span>
             </button>
 
             <button

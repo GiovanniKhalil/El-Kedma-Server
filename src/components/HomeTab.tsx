@@ -314,38 +314,41 @@ export const HomeTab: React.FC<{
 
           <div className="space-y-2 my-4">
             <button
+              type="button"
               onClick={() => setActiveTab('children_attendance')}
-              className="w-full py-2.5 bg-gradient-to-r from-emerald-700 to-emerald-800 hover:from-emerald-800 hover:to-emerald-900 border border-emerald-500/30 rounded-2xl flex items-center justify-between px-4 transition-all text-xs font-bold text-white cursor-pointer shadow-md"
+              className="w-full py-2.5 bg-gradient-to-r from-emerald-700 to-emerald-800 hover:from-emerald-800 hover:to-emerald-900 border border-emerald-500/30 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-white cursor-pointer shadow-md whitespace-nowrap"
             >
               <span className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
-                <span>تسجيل حضور الأولاد (المخدومين)</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse shrink-0"></span>
+                <span>حضور الأولاد</span>
               </span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-200" />
+              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
             </button>
 
             {role !== 'khadem' && role !== 'general_dock' && (
               <button
+                type="button"
                 onClick={() => setActiveTab('servants_attendance')}
-                className="w-full py-2.5 bg-white/10 hover:bg-white/15 border border-churchgold-400/20 rounded-2xl flex items-center justify-between px-4 transition-all text-xs font-bold text-stone-100 cursor-pointer"
+                className="w-full py-2.5 bg-white/10 hover:bg-white/15 border border-churchgold-400/20 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-stone-100 cursor-pointer whitespace-nowrap"
               >
                 <span className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-churchgold-400"></span>
-                  <span>تسجيل حضور الخدام الأسبوعي</span>
+                  <span className="w-2 h-2 rounded-full bg-churchgold-400 shrink-0"></span>
+                  <span>حضور الخدام</span>
                 </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-churchgold-300" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-churchgold-300 shrink-0" />
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => setActiveTab('children_directory')}
-              className="w-full py-2.5 bg-white/10 hover:bg-white/15 border border-churchgold-400/20 rounded-2xl flex items-center justify-between px-4 transition-all text-xs font-bold text-stone-100 cursor-pointer"
+              className="w-full py-2.5 bg-white/10 hover:bg-white/15 border border-churchgold-400/20 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-stone-100 cursor-pointer whitespace-nowrap"
             >
               <span className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                <span>سجل المخدومين والأنشطة الإضافية</span>
+                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+                <span>سجل المخدومين</span>
               </span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-churchgold-300" />
+              <ArrowUpRight className="w-3.5 h-3.5 text-churchgold-300 shrink-0" />
             </button>
           </div>
         </div>
@@ -372,11 +375,12 @@ export const HomeTab: React.FC<{
 
             {(role === 'amin_khedma_am' || role === 'amin_fasl' || role === 'mosaed_amin') && (
               <button
+                type="button"
                 onClick={() => setIsAddNotifOpen(true)}
-                className="px-3 py-2 bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-burgundy-950/20 border border-churchgold-400/30 transition-all cursor-pointer"
+                className="px-3 py-2 bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-md shadow-burgundy-950/20 border border-churchgold-400/30 transition-all cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-4 h-4 text-churchgold-300" />
-                <span>إضافة تنبيه للمرحلة</span>
+                <Plus className="w-4 h-4 text-churchgold-300 shrink-0" />
+                <span>إضافة تنبيه</span>
               </button>
             )}
           </div>
