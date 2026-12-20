@@ -8,7 +8,7 @@ import {
   Table, LayoutGrid, CalendarPlus, UserCheck, Crown, CalendarCheck
 } from 'lucide-react';
 import { PersonAttendanceModal } from './PersonAttendanceModal';
-import { PrintReportModal } from './PrintReportModal';
+import { AttendanceExportModal, AttendanceExportFormat } from './AttendanceExportModal';
 import { getStageBadgeClass } from '../utils/themeColors';
 
 export const ServantsAttendanceTab: React.FC = () => {
@@ -135,45 +135,17 @@ export const ServantsAttendanceTab: React.FC = () => {
     }
   };
 
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportModalFormat, setExportModalFormat] = useState<AttendanceExportFormat>('xlsx');
+
   const handleExportExcel = () => {
-    const eventTitle = getEventNameArabic(selectedEventType);
-    const headers = ['م', 'اسم الخادم', 'المرحلة الخدمية', 'رقم الهاتف', 'التاريخ', 'النشاط', 'حالة الحضور', 'ملاحظات'];
-    
-    const statusMap: Record<string, string> = {
-      present: 'حاضر',
-      absent: 'غائب'
-    };
-
-    const rows = searchedServants.map((servant, idx) => {
-      const st = recordsMap[servant.id]?.status || 'لم يسجل';
-      const note = noteInputs[servant.id] || recordsMap[servant.id]?.note || '';
-      return [
-        idx + 1,
-        `"${servant.name}"`,
-        `"${servant.assignedStage}"`,
-        `"${servant.phone}"`,
-        `"${selectedDate}"`,
-        `"${eventTitle}"`,
-        `"${statusMap[st] || st}"`,
-        `"${note}"`
-      ];
-    });
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `حضور_الخدام_${eventTitle.replace(/[\s\(\)]+/g, '_')}_${selectedDate}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    setExportModalFormat('xlsx');
+    setExportModalOpen(true);
   };
 
-  const [showPrintModal, setShowPrintModal] = useState(false);
-
   const handlePrint = () => {
-    setShowPrintModal(true);
+    setExportModalFormat('pdf');
+    setExportModalOpen(true);
   };
 
   const eventButtons: { id: StaffEventType; label: string; shortLabel: string; icon: any; color: string; activeBg: string }[] = [
@@ -769,9 +741,13 @@ export const ServantsAttendanceTab: React.FC = () => {
         targetType="servant"
       />
 
-      <PrintReportModal
-        isOpen={showPrintModal}
-        onClose={() => setShowPrintModal(false)}
+      {/* Unified Attendance Export & PDF Print Modal */}
+      <AttendanceExportModal
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        targetType="servant"
+        initialStage={selectedStage}
+        initialFormat={exportModalFormat}
       />
 
     </div>

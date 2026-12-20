@@ -9,13 +9,14 @@ import {
   Table, LayoutGrid, CalendarPlus, CalendarCheck
 } from 'lucide-react';
 import { getStageBadgeClass } from '../utils/themeColors';
-import { PrintReportModal } from './PrintReportModal';
+import { AttendanceExportModal, AttendanceExportFormat } from './AttendanceExportModal';
 
 export const SupervisorsAttendanceTab: React.FC = () => {
   const { supervisors, currentUser, markAttendance, markAllAttendance, getAttendanceRecord, stagesList, setActiveTab } = useApp();
 
   const [isAddingNewDay, setIsAddingNewDay] = useState(false);
-  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportModalFormat, setExportModalFormat] = useState<AttendanceExportFormat>('xlsx');
   const [customNewDate, setCustomNewDate] = useState('');
   const [selectedEventType, setSelectedEventType] = useState<StaffEventType>('general_meeting');
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -119,41 +120,13 @@ export const SupervisorsAttendanceTab: React.FC = () => {
   };
 
   const handleExportExcel = () => {
-    const eventTitle = getEventNameArabic(selectedEventType);
-    const headers = ['م', 'الاسم', 'الصفة / الدور', 'المرحلة المسندة', 'رقم الهاتف', 'التاريخ', 'النشاط', 'حالة الحضور', 'ملاحظات'];
-    
-    const statusMap: Record<string, string> = {
-      present: 'حاضر',
-      absent: 'غائب'
-    };
+    setExportModalFormat('xlsx');
+    setExportModalOpen(true);
+  };
 
-    const rows = finalList.map((sup, idx) => {
-      const isAssistant = !!(sup.isAssistant || sup.roleType === 'assistant_supervisor');
-      const roleName = isAssistant ? 'مساعد أمين مرحلة' : 'أمين مرحلة';
-      const st = recordsMap[sup.id]?.status || 'لم يسجل';
-      const note = noteInputs[sup.id] || recordsMap[sup.id]?.note || '';
-      return [
-        idx + 1,
-        `"${sup.name}"`,
-        `"${roleName}"`,
-        `"${sup.assignedStage}"`,
-        `"${sup.phone}"`,
-        `"${selectedDate}"`,
-        `"${eventTitle}"`,
-        `"${statusMap[st] || st}"`,
-        `"${note}"`
-      ];
-    });
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `حضور_القيادات_${activeRoleView}_${selectedDate}_${selectedEventType}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleOpenPrintModal = () => {
+    setExportModalFormat('pdf');
+    setExportModalOpen(true);
   };
 
   const eventPills: { id: StaffEventType; label: string; icon: any; shortLabel: string }[] = [
@@ -246,6 +219,18 @@ export const SupervisorsAttendanceTab: React.FC = () => {
               <CalendarPlus className="w-3.5 h-3.5 text-amber-700 dark:text-churchgold-400" />
               <span className="hidden sm:inline">+ يوم جديد للكشف</span>
               <span className="sm:hidden">+ يوم</span>
+            </button>
+
+            {/* Quick Export Button (Unified Excel/PDF Modal) */}
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-[#1a3326] dark:hover:bg-[#1f4130] text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-300/80 dark:border-emerald-800/60 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
+              title="تصدير جداول حضور الأمناء (Excel / PDF)"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="hidden sm:inline">تصدير / طباعة</span>
+              <span className="sm:hidden">تصدير</span>
             </button>
 
             {/* Advanced Tools Toggle (Export, Print, Bulk Actions) */}
@@ -512,11 +497,12 @@ export const SupervisorsAttendanceTab: React.FC = () => {
                 <span>تصدير Excel</span>
               </button>
               <button
-                onClick={() => setShowPrintModal(true)}
+                type="button"
+                onClick={handleOpenPrintModal}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-200 dark:bg-[#341121] hover:bg-stone-300 text-slate-800 dark:text-stone-200 text-xs font-bold transition-colors cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>طباعة للورق</span>
+                <span>طباعة / PDF</span>
               </button>
             </div>
           </div>
@@ -737,9 +723,13 @@ export const SupervisorsAttendanceTab: React.FC = () => {
         </div>
       </div>
 
-      <PrintReportModal
-        isOpen={showPrintModal}
-        onClose={() => setShowPrintModal(false)}
+      {/* Unified Attendance Export & PDF Print Modal */}
+      <AttendanceExportModal
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        targetType="supervisor"
+        initialStage={stageFilter}
+        initialFormat={exportModalFormat}
       />
 
     </div>

@@ -695,3 +695,198 @@ export function exportSupervisorsToXLSX(supervisors: Supervisor[], label = 'عا
   XLSX.writeFile(workbook, `كشف_أمناء_الفصول_والمساعدين_${safeLabel}_${todayStr}.xlsx`);
 }
 
+// ============================================================================
+// Unified Multi-Sheet Attendance Export (RTL Excel .xlsx)
+// ============================================================================
+
+const ARABIC_WEEKDAYS = [
+  'الأحد',
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت'
+];
+
+export function formatArabicDayWithDate(dateStr: string): string {
+  if (!dateStr) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
+  if (!match) return dateStr;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const dt = new Date(year, month, day);
+  if (Number.isNaN(dt.getTime())) return dateStr;
+  return `${ARABIC_WEEKDAYS[dt.getDay()]} ${match[1]}-${match[2]}-${match[3]}`;
+}
+
+export interface AttendanceExportPerson {
+  id: string;
+  name: string;
+  stageLabel: string;
+}
+
+export interface AttendanceExportServiceConfig {
+  eventType: EventType;
+  label: string;
+  sheetName: string;
+}
+
+/**
+ * Returns sorted unique YYYY-MM-DD dates recorded for a given targetType & eventType
+ */
+export function getRecordedAttendanceDates(
+  attendance: AttendanceRecord[],
+  targetType: 'child' | 'servant' | 'supervisor',
+  eventType: EventType
+): string[] {
+  const dateSet = new Set<string>();
+  for (const rec of attendance) {
+    if (rec.targetType === targetType && rec.eventType === eventType && rec.date) {
+      dateSet.add(rec.date);
+    }
+  }
+  return Array.from(dateSet).sort((a, b) => a.localeCompare(b));
+}
+
+function autoFitSheetCols(rows: Record<string, string | number>[], headers: string[]): XLSX.ColInfo[] {
+  return headers.map(header => {
+    let maxLen = header.length;
+    for (const row of rows) {
+      const val = row[header];
+      const len = val === undefined || val === null ? 0 : String(val).length;
+      if (len > maxLen) maxLen = len;
+    }
+    return { wch: Math.min(Math.max(maxLen + 4, 10), 38) };
+  });
+}
+
+function applyRtlToWorksheet(ws: XLSX.WorkSheet): void {
+  ws['!dir'] = 'rtl';
+  (ws as any)['!views'] = [{ rightToLeft: true }];
+}
+
+/**
+ * Exports a unified RTL multi-sheet attendance workbook (.xlsx):
+ * - One matrix sheet per selected service (columns: م، الاسم، المرحلة/الفصل، [اليوم YYYY-MM-DD...], إجمالي الحضور، إجمالي الغياب، نسبة الحضور %)
+ * - One detailed sheet: "سجل الأيام التفصيلي" (اليوم / التاريخ، الاسم، المرحلة/الفصل، الخدمة، الحالة، ملاحظات)
+ */
+export function exportUnifiedAttendanceXLSX(params: {
+  targetType: 'child' | 'servant' | 'supervisor';
+  people: AttendanceExportPerson[];
+  attendance: AttendanceRecord[];
+  selectedServices: AttendanceExportServiceConfig[];
+  stageLabel: string;
+}): void {
+  const { targetType, people, attendance, selectedServices, stageLabel } = params;
+  const workbook = XLSX.utils.book_new();
+  workbook.Workbook = { Views: [{ RTL: true }] };
+
+  const personHeader =
+    targetType === 'child'
+      ? 'اسم المخدوم'
+      : targetType === 'supervisor'
+      ? 'اسم الأمين'
+      : 'اسم الخادم';
+
+  const detailedRows: Record<string, string | number>[] = [];
+
+  for (const service of selectedServices) {
+    const dates = getRecordedAttendanceDates(attendance, targetType, service.eventType);
+    const recordByDate = new Map<string, AttendanceRecord['records']>();
+    for (const rec of attendance) {
+      if (rec.targetType === targetType && rec.eventType === service.eventType) {
+        const prev = recordByDate.get(rec.date) || {};
+        recordByDate.set(rec.date, { ...prev, ...(rec.records || {}) });
+      }
+    }
+
+    const dateHeaders = dates.map(d => formatArabicDayWithDate(d));
+    const headers = [
+      'م',
+      personHeader,
+      'المرحلة / الفصل',
+      ...dateHeaders,
+      'إجمالي الحضور',
+      'إجمالي الغياب',
+      'نسبة الحضور %'
+    ];
+
+    const sheetRows: Record<string, string | number>[] = people.map((person, idx) => {
+      let presentCount = 0;
+      let absentCount = 0;
+
+      const row: Record<string, string | number> = {
+        'م': idx + 1,
+        [personHeader]: person.name,
+        'المرحلة / الفصل': person.stageLabel || '—'
+      };
+
+      dates.forEach((dateStr, dIdx) => {
+        const colTitle = dateHeaders[dIdx];
+        const entry = recordByDate.get(dateStr)?.[person.id];
+        if (entry?.status === 'present') {
+          presentCount++;
+          row[colTitle] = 'حاضر';
+        } else if (entry?.status === 'absent') {
+          absentCount++;
+          row[colTitle] = 'غائب';
+        } else {
+          row[colTitle] = '—';
+        }
+
+        if (entry?.status === 'present' || entry?.status === 'absent') {
+          detailedRows.push({
+            'اليوم / التاريخ': colTitle,
+            'الاسم': person.name,
+            'المرحلة / الفصل': person.stageLabel || '—',
+            'الخدمة': service.label,
+            'الحالة': entry.status === 'present' ? 'حاضر' : 'غائب',
+            'ملاحظات': entry.note || ''
+          });
+        }
+      });
+
+      const recordedTotal = presentCount + absentCount;
+      const ratePct = recordedTotal > 0 ? Math.round((presentCount / recordedTotal) * 100) : 0;
+
+      row['إجمالي الحضور'] = presentCount;
+      row['إجمالي الغياب'] = absentCount;
+      row['نسبة الحضور %'] = recordedTotal > 0 ? `${ratePct}%` : '—';
+      return row;
+    });
+
+    const worksheet =
+      sheetRows.length > 0
+        ? XLSX.utils.json_to_sheet(sheetRows, { header: headers })
+        : XLSX.utils.aoa_to_sheet([headers]);
+
+    applyRtlToWorksheet(worksheet);
+    worksheet['!cols'] = autoFitSheetCols(sheetRows, headers);
+
+    const safeSheetName = service.sheetName.slice(0, 31);
+    XLSX.utils.book_append_sheet(workbook, worksheet, safeSheetName);
+  }
+
+  // Detailed log sheet ("سجل الأيام التفصيلي")
+  const detailedHeaders = ['اليوم / التاريخ', 'الاسم', 'المرحلة / الفصل', 'الخدمة', 'الحالة', 'ملاحظات'];
+  const detailedSheet =
+    detailedRows.length > 0
+      ? XLSX.utils.json_to_sheet(detailedRows, { header: detailedHeaders })
+      : XLSX.utils.aoa_to_sheet([detailedHeaders]);
+
+  applyRtlToWorksheet(detailedSheet);
+  detailedSheet['!cols'] = autoFitSheetCols(detailedRows, detailedHeaders);
+  XLSX.utils.book_append_sheet(workbook, detailedSheet, 'سجل الأيام التفصيلي');
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const groupPrefix =
+    targetType === 'child'
+      ? 'حضور_المخدومين'
+      : targetType === 'supervisor'
+      ? 'حضور_الأمناء'
+      : 'حضور_الخدام';
+  const safeStage = (stageLabel || 'الكل').replace(/[\/\\?%*:|"<>]/g, '_');
+  XLSX.writeFile(workbook, `${groupPrefix}_${safeStage}_${todayStr}.xlsx`);
+}

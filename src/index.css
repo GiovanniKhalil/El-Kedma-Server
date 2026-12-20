@@ -130,7 +130,67 @@
 }
 
 @media screen {
-  .print-only {
+  .print-only,
+  .attendance-export-print-portal {
     display: none !important;
+  }
+}
+
+@media print {
+  body.printing-attendance-export #root {
+    display: none !important;
+  }
+
+  body.printing-attendance-export .attendance-export-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #1c1917 !important;
+    direction: rtl !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .attendance-export-print-portal .export-page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .attendance-export-print-portal table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9pt !important;
+  }
+
+  .attendance-export-print-portal th,
+  .attendance-export-print-portal td {
+    border: 1px solid #d6c5a3 !important;
+    padding: 5px 6px !important;
+    text-align: center !important;
+    color: #1c1917 !important;
+  }
+
+  .attendance-export-print-portal th {
+    background-color: #7A1523 !important;
+    color: #FAF7F2 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .attendance-export-print-portal .status-present {
+    background-color: #ecfdf5 !important;
+    color: #065f46 !important;
+    font-weight: 700 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .attendance-export-print-portal .status-absent {
+    background-color: #fff1f2 !important;
+    color: #9f1239 !important;
+    font-weight: 700 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
