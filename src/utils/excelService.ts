@@ -161,6 +161,7 @@ export function exportChildrenToXLSX(children: Child[], stageName = 'عام'): v
   
   // RTL direction for worksheet
   worksheet['!dir'] = 'rtl';
+  (worksheet as any)['!views'] = [{ rightToLeft: true }];
   
   // Auto-fit column widths
   const colWidths = [
@@ -186,6 +187,7 @@ export function exportChildrenToXLSX(children: Child[], stageName = 'عام'): v
   worksheet['!cols'] = colWidths;
 
   const workbook = XLSX.utils.book_new();
+  workbook.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الأولاد');
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -483,6 +485,7 @@ export function exportServantsToXLSX(servants: Servant[], label = 'عام'): voi
 
   const worksheet = XLSX.utils.json_to_sheet(dataRows);
   worksheet['!dir'] = 'rtl';
+  (worksheet as any)['!views'] = [{ rightToLeft: true }];
   worksheet['!cols'] = [
     { wch: 5 },
     { wch: 24 },
@@ -497,6 +500,7 @@ export function exportServantsToXLSX(servants: Servant[], label = 'عام'): voi
   ];
 
   const workbook = XLSX.utils.book_new();
+  workbook.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الخدام');
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -676,6 +680,7 @@ export function exportSupervisorsToXLSX(supervisors: Supervisor[], label = 'عا
 
   const worksheet = XLSX.utils.json_to_sheet(dataRows);
   worksheet['!dir'] = 'rtl';
+  (worksheet as any)['!views'] = [{ rightToLeft: true }];
   worksheet['!cols'] = [
     { wch: 5 },
     { wch: 24 },
@@ -688,6 +693,7 @@ export function exportSupervisorsToXLSX(supervisors: Supervisor[], label = 'عا
   ];
 
   const workbook = XLSX.utils.book_new();
+  workbook.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الأمناء');
 
   const todayStr = new Date().toISOString().split('T')[0];

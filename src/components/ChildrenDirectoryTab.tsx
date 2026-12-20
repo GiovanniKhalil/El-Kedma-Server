@@ -11,11 +11,10 @@ import {
 } from 'lucide-react';
 import { PersonAttendanceModal } from './PersonAttendanceModal';
 import { PersonDetailsModal } from './PersonDetailsModal';
-import { PrintReportModal } from './PrintReportModal';
+import { DirectoryExportModal } from './DirectoryExportModal';
 import { getStageBadgeClass } from '../utils/themeColors';
 import { calculateExactAge } from '../utils/ageUtils';
 import {
-  exportChildrenToXLSX,
   parseExcelOrCsvFile,
   downloadExcelTemplate,
   findMissingStages,
@@ -112,9 +111,9 @@ export const ChildrenDirectoryTab: React.FC<{
     Boolean(filters.searchQuery.trim())
   ].filter(Boolean).length;
 
-  // Export to Excel (.xlsx) using SheetJS
-  const exportToExcel = () => {
-    exportChildrenToXLSX(filteredChildren, effectiveStage === 'all' ? 'جميع المراحل' : effectiveStage);
+  // Open unified Export / Print Directory Modal
+  const handleOpenExportModal = () => {
+    setShowPrintModal(true);
   };
 
   const downloadSampleTemplate = () => {
@@ -249,21 +248,13 @@ export const ChildrenDirectoryTab: React.FC<{
           )}
 
           <button
-            onClick={exportToExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/50 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold transition-colors border border-amber-200/60 dark:border-[#4d1d2c] cursor-pointer whitespace-nowrap"
-            title="تصدير كشف الأولاد إلى ملف Excel (.xlsx)"
+            type="button"
+            onClick={handleOpenExportModal}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7A1523] hover:bg-[#5f101b] text-white text-xs font-bold transition-colors border border-[#D4AF37]/50 shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+            title="تصدير أو طباعة كشف الأولاد (Excel / PDF)"
           >
-            <Download className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
-            <span>تصدير Excel</span>
-          </button>
-
-          <button
-            onClick={() => setShowPrintModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/50 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold transition-colors border border-amber-200/60 dark:border-[#4d1d2c] cursor-pointer whitespace-nowrap"
-            title="طباعة أو تصدير كشف الأولاد كـ PDF"
-          >
-            <Printer className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
-            <span>طباعة PDF</span>
+            <Download className="w-3.5 h-3.5 text-[#f2d485] shrink-0" />
+            <span>تصدير / طباعة</span>
           </button>
 
           {role === 'amin_khedma_am' && canModifyChildren && (
@@ -1001,12 +992,12 @@ export const ChildrenDirectoryTab: React.FC<{
         </div>
       )}
 
-      {/* Print / PDF Official Report Modal */}
-      <PrintReportModal
+      {/* Unified Directory Export / Print Modal */}
+      <DirectoryExportModal
         isOpen={showPrintModal}
         onClose={() => setShowPrintModal(false)}
+        targetType="child"
         initialStage={effectiveStage}
-        reportType="directory"
       />
 
     </div>

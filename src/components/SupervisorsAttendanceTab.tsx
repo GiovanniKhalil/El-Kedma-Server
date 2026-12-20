@@ -221,16 +221,15 @@ export const SupervisorsAttendanceTab: React.FC = () => {
               <span className="sm:hidden">+ يوم</span>
             </button>
 
-            {/* Quick Export Button (Unified Excel/PDF Modal) */}
+            {/* Unified Export & Print Button */}
             <button
               type="button"
               onClick={handleExportExcel}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-[#1a3326] dark:hover:bg-[#1f4130] text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-300/80 dark:border-emerald-800/60 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
-              title="تصدير جداول حضور الأمناء (Excel / PDF)"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#7A1523] hover:bg-[#5f101b] text-white text-xs font-bold border border-[#D4AF37]/50 transition-all cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+              title="تصدير أو طباعة جداول حضور الأمناء (Excel / PDF)"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span className="hidden sm:inline">تصدير / طباعة</span>
-              <span className="sm:hidden">تصدير</span>
+              <Download className="w-3.5 h-3.5 text-[#f2d485] shrink-0" />
+              <span>تصدير / طباعة</span>
             </button>
 
             {/* Advanced Tools Toggle (Export, Print, Bulk Actions) */}
@@ -490,19 +489,12 @@ export const SupervisorsAttendanceTab: React.FC = () => {
             </span>
             <div className="flex items-center gap-2">
               <button
-                onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>تصدير Excel</span>
-              </button>
-              <button
                 type="button"
-                onClick={handleOpenPrintModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-200 dark:bg-[#341121] hover:bg-stone-300 text-slate-800 dark:text-stone-200 text-xs font-bold transition-colors cursor-pointer"
+                onClick={handleExportExcel}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7A1523] hover:bg-[#5f101b] text-white text-xs font-bold border border-[#D4AF37]/50 transition-colors cursor-pointer shadow-xs whitespace-nowrap"
               >
-                <Printer className="w-3.5 h-3.5" />
-                <span>طباعة / PDF</span>
+                <Download className="w-3.5 h-3.5 text-[#f2d485] shrink-0" />
+                <span>تصدير / طباعة</span>
               </button>
             </div>
           </div>

@@ -8,10 +8,9 @@ import {
   Table, LayoutGrid
 } from 'lucide-react';
 import { PersonDetailsModal } from './PersonDetailsModal';
-import { PrintReportModal } from './PrintReportModal';
+import { DirectoryExportModal } from './DirectoryExportModal';
 import { getStageBadgeClass } from '../utils/themeColors';
 import { getWhatsAppHref } from '../utils/phoneHelper';
-import { exportSupervisorsToXLSX } from '../utils/excelService';
 import { calculateExactAge } from '../utils/ageUtils';
 import { computePersonAttendanceStats, getAttendanceBadgeClass } from '../utils/stageUtils';
 
@@ -59,8 +58,8 @@ export const SupervisorsDirectoryTab: React.FC<{
   const totalAssistantsCount = visibleSupervisors.filter(s => s.isAssistant || s.roleType === 'assistant_supervisor').length;
   const currentMonthNum = new Date().getMonth() + 1;
 
-  const exportToExcel = () => {
-    exportSupervisorsToXLSX(filteredSupervisors, stageFilter === 'all' ? 'جميع المراحل' : stageFilter);
+  const handleOpenExportModal = () => {
+    setShowPrintModal(true);
   };
 
   return (
@@ -90,32 +89,24 @@ export const SupervisorsDirectoryTab: React.FC<{
             </div>
           </div>
 
-          {/* Unified Action Buttons Order: Add | Export Excel | Print PDF */}
+          {/* Unified Action Buttons Order: Add | Export / Print */}
           <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:flex sm:flex-wrap sm:items-center shrink-0">
             <button
               onClick={onAddSupervisor}
-              className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>إضافة قيادي جديد</span>
             </button>
 
             <button
-              onClick={exportToExcel}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
-              title="تصدير كشف القيادات إلى ملف Excel"
+              type="button"
+              onClick={handleOpenExportModal}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-[#7A1523] hover:bg-[#5f101b] text-white text-xs font-bold border border-[#D4AF37]/50 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
+              title="تصدير أو طباعة كشف القيادات (Excel / PDF)"
             >
-              <Download className="w-3.5 h-3.5 text-churchgold-600 shrink-0" />
-              <span>تصدير Excel</span>
-            </button>
-
-            <button
-              onClick={() => setShowPrintModal(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
-              title="طباعة أو تصدير كشف القيادات كـ PDF"
-            >
-              <Printer className="w-3.5 h-3.5 text-churchgold-600 shrink-0" />
-              <span>طباعة PDF</span>
+              <Download className="w-3.5 h-3.5 text-[#f2d485] shrink-0" />
+              <span>تصدير / طباعة</span>
             </button>
           </div>
         </div>
@@ -408,9 +399,12 @@ export const SupervisorsDirectoryTab: React.FC<{
         </div>
       )}
 
-      <PrintReportModal
+      <DirectoryExportModal
         isOpen={showPrintModal}
         onClose={() => setShowPrintModal(false)}
+        targetType="supervisor"
+        initialStage={stageFilter}
+        initialRoleFilter={roleFilter}
       />
 
     </div>

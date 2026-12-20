@@ -277,25 +277,15 @@ export const ChildrenAttendanceTab: React.FC = () => {
               </div>
             )}
 
-            {/* Unified Export & Print Buttons */}
+            {/* Unified Export & Print Button */}
             <button
               type="button"
               onClick={() => handleOpenExport('xlsx')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-[#1a3326] hover:bg-emerald-100 dark:hover:bg-[#1f4130] text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-300/80 dark:border-emerald-800/60 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
-              title="تحميل وتصدير جداول الحضور بصيغة Excel أو PDF"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7A1523] hover:bg-[#5f101b] text-white text-xs font-bold border border-[#D4AF37]/50 transition-colors shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+              title="تصدير أو طباعة جداول الحضور (Excel / PDF)"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>تصدير Excel</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenExport('pdf')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/50 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
-              title="معاينة وطباعة كشف الحضور كـ PDF"
-            >
-              <Printer className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
-              <span>طباعة / PDF</span>
+              <Download className="w-3.5 h-3.5 text-[#f2d485] shrink-0" />
+              <span>تصدير / طباعة</span>
             </button>
           </div>
         </div>
