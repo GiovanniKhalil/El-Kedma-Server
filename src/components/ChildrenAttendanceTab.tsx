@@ -621,11 +621,11 @@ export const ChildrenAttendanceTab: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => handleBulkAction('present')}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black transition-all shadow-xs cursor-pointer"
               title="تسجيل جميع المعروضين حاضرين بلمسة واحدة"
             >
               <Check className="w-3.5 h-3.5 shrink-0" />
@@ -635,7 +635,7 @@ export const ChildrenAttendanceTab: React.FC = () => {
             <button
               type="button"
               onClick={() => handleBulkAction('absent')}
-              className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 text-xs font-black transition-all cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 font-black transition-all cursor-pointer"
               title="تسجيل جميع المعروضين غائبين"
             >
               <X className="w-3.5 h-3.5 shrink-0" />
@@ -666,78 +666,77 @@ export const ChildrenAttendanceTab: React.FC = () => {
               return (
                 <div 
                   key={child.id}
-                  className={`p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5 transition-colors ${
+                  className={`p-3 sm:p-3.5 flex flex-col gap-2 transition-colors ${
                     currentStatus === 'present' ? 'bg-emerald-50/50 dark:bg-emerald-950/25' :
                     currentStatus === 'absent' ? 'bg-rose-50/50 dark:bg-rose-950/25' :
                     'hover:bg-amber-50/20 dark:hover:bg-[#200c17]'
                   }`}
                 >
-                  {/* Name, Avatar & Stage */}
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-base shrink-0 shadow-xs ${
-                      child.gender === 'boy' 
-                        ? 'bg-gradient-to-tr from-sky-700 to-sky-500' 
-                        : 'bg-gradient-to-tr from-pink-600 to-rose-400'
-                    }`}>
-                      {child.name.charAt(0)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-black text-base sm:text-lg text-slate-950 dark:text-stone-100 truncate">
+                  {/* Main Row: Name & Stage on Right, Quick Icon Buttons on Left */}
+                  <div className="flex items-center justify-between gap-2 w-full min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-white text-sm shrink-0 shadow-xs ${
+                        child.gender === 'boy' 
+                          ? 'bg-gradient-to-tr from-sky-700 to-sky-500' 
+                          : 'bg-gradient-to-tr from-pink-600 to-rose-400'
+                      }`}>
+                        {child.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm sm:text-base font-bold text-slate-950 dark:text-stone-100 leading-snug break-words">
                           {child.name}
-                        </span>
-                        <span className={`px-2.5 py-0.5 rounded-lg border text-xs font-black shrink-0 ${getStageBadgeClass(child.stage)}`}>
+                        </div>
+                        <div className="text-[11px] sm:text-xs text-slate-600 dark:text-stone-300 font-semibold leading-snug mt-0.5 break-words">
                           {child.stage}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold mt-0.5">
-                        ولي الأمر الأساسي: {child.parentName || 'مسجل'} ({child.parentPhone || child.phone || 'بدون هاتف'}){child.parent2Name ? ` • ولي أمر آخر: ${child.parent2Name} (${child.parent2Phone || '-'})` : ''}
+                          {(child.parentPhone || child.phone) && (
+                            <span className="mr-1.5 font-mono text-[11px]" dir="ltr">
+                              • {child.parentPhone || child.phone}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Attendance Controls & Note */}
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                    {/* Status Toggle Buttons */}
-                    <div className="grid grid-cols-2 gap-1.5 bg-stone-100 dark:bg-[#250d18] p-1 rounded-xl border border-amber-300/80 dark:border-[#4d1d2c]">
+                    {/* Quick Icon-Only Status Toggle Buttons (40x40px touch targets) */}
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleStatusChange(child.id, 'present')}
-                        className={`py-2 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                        title="حاضر"
+                        aria-label="حاضر"
+                        className={`w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0 ${
                           currentStatus === 'present'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-slate-800 dark:text-stone-300 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                            ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                            : 'bg-white dark:bg-[#250d18] border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                         }`}
                       >
-                        <Check className="w-4 h-4" />
-                        <span>حاضر</span>
+                        <Check className="w-5 h-5" strokeWidth={2.75} />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleStatusChange(child.id, 'absent')}
-                        className={`py-2 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                        title="غائب"
+                        aria-label="غائب"
+                        className={`w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0 ${
                           currentStatus === 'absent'
-                            ? 'bg-rose-600 text-white shadow-xs'
-                            : 'text-slate-800 dark:text-stone-300 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                            ? 'bg-rose-600 border-rose-600 text-white shadow-sm'
+                            : 'bg-white dark:bg-[#250d18] border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
                         }`}
                       >
-                        <X className="w-4 h-4" />
-                        <span>غائب</span>
+                        <X className="w-5 h-5" strokeWidth={2.75} />
                       </button>
                     </div>
-
-                    {/* Note Input */}
-                    <div className="w-full sm:w-52">
-                      <input
-                        type="text"
-                        value={currentNote}
-                        onChange={(e) => handleNoteChange(child.id, e.target.value)}
-                        placeholder="اكتب ملاحظة أو سبب الغياب..."
-                        className="w-full bg-stone-50 dark:bg-[#200b14] border border-amber-300/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-950 dark:text-stone-100 placeholder:text-stone-400 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none focus:ring-2 focus:ring-burgundy-600/30"
-                      />
-                    </div>
                   </div>
+
+                  {/* Compact Note Input */}
+                  <input
+                    type="text"
+                    value={currentNote}
+                    onChange={(e) => handleNoteChange(child.id, e.target.value)}
+                    placeholder="ملاحظة (اختياري)..."
+                    className="w-full bg-stone-50/90 dark:bg-[#200b14] border border-amber-200/70 dark:border-[#4d1d2c] rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-950 dark:text-stone-100 placeholder:text-stone-400 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none"
+                  />
                 </div>
               );
             })

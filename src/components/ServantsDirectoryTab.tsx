@@ -659,10 +659,11 @@ export const ServantsDirectoryTab: React.FC<{
                 key={servant.id}
                 className="bg-white dark:bg-[#1c0a13] hover:bg-amber-50/30 dark:hover:bg-[#250d1a] border border-amber-200/90 dark:border-[#3d1423] rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition-all shadow-2xs hover:shadow-xs"
               >
-                {/* 1. Header: Name & Stages */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-base shrink-0 shadow-xs ${
+                {/* 1. Structured 3-Row Vertical Card Content (Zero name truncation, zero duplicate role badge) */}
+                <div className="flex flex-col gap-2 w-full min-w-0">
+                  {/* Row 1: Full Name (full width, never truncated) */}
+                  <div className="flex items-center gap-2.5 w-full min-w-0">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0 shadow-xs ${
                       isCaptain 
                         ? 'bg-gradient-to-tr from-churchgold-600 to-amber-500 text-burgundy-950 font-black' 
                         : isFirstMate
@@ -673,28 +674,15 @@ export const ServantsDirectoryTab: React.FC<{
                     }`}>
                       {isCaptain ? '👑' : isFirstMate ? '🤝' : isDock ? '🌐' : servant.name.charAt(0)}
                     </div>
-                    <div className="min-w-0">
-                      <div className="font-black text-sm sm:text-base text-slate-950 dark:text-stone-50 truncate">
-                        {servant.name}
-                      </div>
-                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold flex items-center flex-wrap gap-1.5 mt-0.5">
-                        <span className="truncate">{displayRoleLabel}</span>
-                        {servant.birthDate && calculateExactAge(servant.birthDate) > 0 && (
-                          <span className="text-[11px] text-slate-500 dark:text-stone-400 tabular-nums">
-                            • {calculateExactAge(servant.birthDate)} سنة
-                          </span>
-                        )}
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border tabular-nums ${getAttendanceBadgeClass(attendanceRate)}`}>
-                          حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
-                        </span>
-                      </div>
-                    </div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-stone-100 leading-snug break-words flex-1 min-w-0">
+                      {servant.name}
+                    </h3>
                   </div>
 
-                  {/* Stage & Multiple Assignments Badges */}
-                  <div className="flex flex-col items-end gap-1 shrink-0 max-w-[180px]">
+                  {/* Row 2: Account Role & Assignment(s) — shown once, concise & clear */}
+                  <div className="flex flex-wrap items-center gap-1.5 w-full">
                     {allAssignments.length === 0 ? (
-                      <span className="px-2.5 py-1 rounded-lg border text-[11px] font-black bg-amber-100 dark:bg-[#351424] text-amber-950 dark:text-churchgold-300 border-amber-300">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg border text-xs font-bold bg-amber-100 dark:bg-[#351424] text-amber-950 dark:text-churchgold-300 border-amber-300">
                         تحت التوزيع
                       </span>
                     ) : (
@@ -703,13 +691,30 @@ export const ServantsDirectoryTab: React.FC<{
                         return (
                           <span
                             key={`${a.stageName}-${idx}`}
-                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold text-left ${getStageTypeBadgeClass(stType)}`}
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-lg border text-xs font-bold leading-snug ${getStageTypeBadgeClass(stType)}`}
                           >
-                            {a.stageName} • {getAssignmentRoleLabel(a.role)}
+                            {getAssignmentRoleLabel(a.role)} - {a.stageName}
                           </span>
                         );
                       })
                     )}
+                  </div>
+
+                  {/* Row 3: Concise Details (age, phone & attendance rate badge) */}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-bold text-slate-600 dark:text-stone-300 w-full">
+                    {servant.birthDate && calculateExactAge(servant.birthDate) > 0 && (
+                      <span className="tabular-nums whitespace-nowrap">
+                        {calculateExactAge(servant.birthDate)} سنة
+                      </span>
+                    )}
+                    {servant.phone && (
+                      <span className="font-mono font-bold text-slate-700 dark:text-stone-200 whitespace-nowrap" dir="ltr">
+                        {servant.phone}
+                      </span>
+                    )}
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-black border tabular-nums whitespace-nowrap ${getAttendanceBadgeClass(attendanceRate)}`}>
+                      حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
+                    </span>
                   </div>
                 </div>
 

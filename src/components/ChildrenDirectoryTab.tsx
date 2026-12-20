@@ -483,51 +483,53 @@ export const ChildrenDirectoryTab: React.FC<{
                 key={child.id}
                 className="bg-white dark:bg-[#1a0a12] p-3.5 sm:p-4 rounded-2xl border border-amber-200/80 dark:border-[#381422] hover:border-amber-400 dark:hover:border-[#521c32] shadow-2xs hover:shadow-xs transition-all space-y-3"
               >
-                {/* 1. Header: Name & Stages (Primary Stage & All Secondary Stages) */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-base shrink-0 shadow-xs ${
+                {/* 1. Structured 3-Row Vertical Card Content (Zero name truncation) */}
+                <div className="flex flex-col gap-2 w-full min-w-0">
+                  {/* Row 1: Full Name (full width, never truncated) */}
+                  <div className="flex items-center gap-2.5 w-full min-w-0">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-white text-sm shrink-0 shadow-xs ${
                       child.gender === 'boy' 
                         ? 'bg-gradient-to-tr from-sky-700 to-sky-500' 
                         : 'bg-gradient-to-tr from-pink-600 to-rose-400'
                     }`}>
                       {child.name.charAt(0)}
                     </div>
-                    <div className="min-w-0">
-                      <div className="font-black text-sm sm:text-base text-slate-950 dark:text-stone-100 truncate block">
-                        {child.name}
-                      </div>
-                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold tabular-nums flex items-center flex-wrap gap-1.5 mt-0.5">
-                        <span>السن: {calculateExactAge(child.birthDate, child.age)} سنة</span>
-                        <span>• {child.gender === 'boy' ? 'ولد' : 'بنت'}</span>
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${getAttendanceBadgeClass(attendanceRate)}`}>
-                          حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
-                        </span>
-                      </div>
-                    </div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-stone-100 leading-snug break-words flex-1 min-w-0">
+                      {child.name}
+                    </h3>
                   </div>
 
-                  {/* Stages Badges (Essential for users seeing multiple stages) */}
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <span className={`px-2.5 py-1 rounded-lg border text-xs font-black ${getStageBadgeClass(child.stage)}`}>
-                      {child.stage}
-                      <span className="text-[9px] opacity-75 mr-1">({getStageTypeLabel(primaryType)})</span>
+                  {/* Row 2: Primary Stage (+ optional secondary activities) */}
+                  <div className="flex flex-wrap items-center gap-1.5 w-full">
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-lg border text-xs font-bold leading-snug ${getStageBadgeClass(child.stage)}`}>
+                      {child.stage} ({getStageTypeLabel(primaryType)})
                     </span>
-                    {hasMultipleStages && (
-                      <div className="flex flex-wrap gap-1 justify-end max-w-[180px]">
-                        {child.secondaryStages!.map(st => {
-                          const stType = getStageTypeByName(st, stagesList);
-                          return (
-                            <span
-                              key={st}
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${getStageTypeBadgeClass(stType)}`}
-                            >
-                              +{st} ({getStageTypeLabel(stType)})
-                            </span>
-                          );
-                        })}
-                      </div>
+                    {hasMultipleStages && child.secondaryStages!.map(st => {
+                      const stType = getStageTypeByName(st, stagesList);
+                      return (
+                        <span
+                          key={st}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${getStageTypeBadgeClass(stType)}`}
+                        >
+                          +{st} ({getStageTypeLabel(stType)})
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  {/* Row 3: Concise Details (age, gender, phone & attendance rate) */}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-bold text-slate-600 dark:text-stone-300 tabular-nums w-full">
+                    <span className="whitespace-nowrap">
+                      {calculateExactAge(child.birthDate, child.age)} سنة • {child.gender === 'boy' ? 'ولد' : 'بنت'}
+                    </span>
+                    {(child.parentPhone || child.phone) && (
+                      <span className="font-mono font-bold text-slate-700 dark:text-stone-200 whitespace-nowrap" dir="ltr">
+                        {child.parentPhone || child.phone}
+                      </span>
                     )}
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-black border whitespace-nowrap ${getAttendanceBadgeClass(attendanceRate)}`}>
+                      حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
+                    </span>
                   </div>
                 </div>
 

@@ -635,86 +635,80 @@ export const ServantsAttendanceTab: React.FC = () => {
               return (
                 <div 
                   key={servant.id}
-                  className={`p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5 transition-colors ${
+                  className={`p-3 sm:p-3.5 flex flex-col gap-2 transition-colors ${
                     currentStatus === 'present' ? 'bg-emerald-50/50 dark:bg-emerald-950/25' :
                     currentStatus === 'absent' ? 'bg-rose-50/50 dark:bg-rose-950/25' :
                     'hover:bg-amber-50/20 dark:hover:bg-[#200c17]'
                   }`}
                 >
-                  {/* Name, Avatar & Stage */}
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-burgundy-800 to-burgundy-600 text-churchgold-200 flex items-center justify-center font-black text-base shrink-0 shadow-xs">
-                      {servant.name.charAt(0)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-black text-base sm:text-lg text-slate-950 dark:text-stone-100 truncate">
+                  {/* Main Row: Name & Role/Stage on Right, Quick Icon Buttons on Left */}
+                  <div className="flex items-center justify-between gap-2 w-full min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-burgundy-800 to-burgundy-600 text-churchgold-200 flex items-center justify-center font-black text-sm shrink-0 shadow-xs">
+                        {servant.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm sm:text-base font-bold text-slate-950 dark:text-stone-100 leading-snug break-words">
                           {servant.name}
-                        </span>
-                        <span className={`px-2.5 py-0.5 rounded-lg border text-xs font-black shrink-0 ${getStageBadgeClass(servant.assignedStage)}`}>
-                          {servant.assignedStage}
-                        </span>
-                        {isSelfRow && (
-                          <span className="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[10px] font-black">
-                            حسابك (التحضير الذاتي غير مسموح)
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold mt-0.5">
-                        {servant.roleTitle || 'خادم'} • تليفون: {servant.phone || 'بدون تليفون'}
+                        </div>
+                        <div className="text-[11px] sm:text-xs text-slate-600 dark:text-stone-300 font-semibold leading-snug mt-0.5 break-words">
+                          {servant.roleTitle || 'خادم'} • {servant.assignedStage || 'تحت التوزيع'}
+                          {isSelfRow && (
+                            <span className="mr-1.5 text-amber-700 dark:text-amber-300 font-black">
+                              (حسابك)
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Attendance Controls & Note */}
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                    {/* Status Toggle Buttons */}
-                    <div className={`grid grid-cols-2 gap-1.5 bg-stone-100 dark:bg-[#250d18] p-1 rounded-xl border border-amber-300/80 dark:border-[#4d1d2c] ${isSelfRow ? 'opacity-50 pointer-events-none' : ''}`}>
+                    {/* Quick Icon-Only Status Toggle Buttons (40x40px touch targets) */}
+                    <div className={`flex items-center gap-1.5 shrink-0 ${isSelfRow ? 'opacity-45 pointer-events-none' : ''}`}>
                       <button
                         type="button"
                         disabled={isSelfRow}
                         onClick={() => handleStatusChange(servant.id, 'present')}
-                        className={`py-2 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 ${
-                          isSelfRow ? 'cursor-not-allowed' : 'cursor-pointer'
+                        title="حاضر"
+                        aria-label="حاضر"
+                        className={`w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-all shrink-0 ${
+                          isSelfRow ? 'cursor-not-allowed' : 'cursor-pointer active:scale-95'
                         } ${
                           currentStatus === 'present'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-slate-800 dark:text-stone-300 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                            ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                            : 'bg-white dark:bg-[#250d18] border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                         }`}
                       >
-                        <Check className="w-4 h-4" />
-                        <span>حاضر</span>
+                        <Check className="w-5 h-5" strokeWidth={2.75} />
                       </button>
 
                       <button
                         type="button"
                         disabled={isSelfRow}
                         onClick={() => handleStatusChange(servant.id, 'absent')}
-                        className={`py-2 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 ${
-                          isSelfRow ? 'cursor-not-allowed' : 'cursor-pointer'
+                        title="غائب"
+                        aria-label="غائب"
+                        className={`w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-all shrink-0 ${
+                          isSelfRow ? 'cursor-not-allowed' : 'cursor-pointer active:scale-95'
                         } ${
                           currentStatus === 'absent'
-                            ? 'bg-rose-600 text-white shadow-xs'
-                            : 'text-slate-800 dark:text-stone-300 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                            ? 'bg-rose-600 border-rose-600 text-white shadow-sm'
+                            : 'bg-white dark:bg-[#250d18] border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
                         }`}
                       >
-                        <X className="w-4 h-4" />
-                        <span>غائب</span>
+                        <X className="w-5 h-5" strokeWidth={2.75} />
                       </button>
                     </div>
-
-                    {/* Note Input */}
-                    <div className="w-full sm:w-52">
-                      <input
-                        type="text"
-                        disabled={isSelfRow}
-                        value={currentNote}
-                        onChange={(e) => handleNoteChange(servant.id, e.target.value)}
-                        placeholder={isSelfRow ? 'التحضير الذاتي معطل' : 'اكتب ملاحظة أو سبب الغياب...'}
-                        className="w-full bg-stone-50 dark:bg-[#200b14] border border-amber-300/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-950 dark:text-stone-100 placeholder:text-stone-400 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none focus:ring-2 focus:ring-burgundy-600/30 disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                    </div>
                   </div>
+
+                  {/* Compact Note Input */}
+                  <input
+                    type="text"
+                    disabled={isSelfRow}
+                    value={currentNote}
+                    onChange={(e) => handleNoteChange(servant.id, e.target.value)}
+                    placeholder={isSelfRow ? 'التحضير الذاتي غير مسموح' : 'ملاحظة (اختياري)...'}
+                    className="w-full bg-stone-50/90 dark:bg-[#200b14] border border-amber-200/70 dark:border-[#4d1d2c] rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-950 dark:text-stone-100 placeholder:text-stone-400 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
                 </div>
               );
             })

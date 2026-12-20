@@ -12,12 +12,14 @@ import { PrintReportModal } from './PrintReportModal';
 import { getStageBadgeClass } from '../utils/themeColors';
 import { getWhatsAppHref } from '../utils/phoneHelper';
 import { exportSupervisorsToXLSX } from '../utils/excelService';
+import { calculateExactAge } from '../utils/ageUtils';
+import { computePersonAttendanceStats, getAttendanceBadgeClass } from '../utils/stageUtils';
 
 export const SupervisorsDirectoryTab: React.FC<{
   onAddSupervisor: () => void;
   onEditSupervisor: (sup: Supervisor) => void;
 }> = ({ onAddSupervisor, onEditSupervisor }) => {
-  const { supervisors, deleteSupervisor, selectedStageScope, stagesList } = useApp();
+  const { supervisors, attendance, deleteSupervisor, selectedStageScope, stagesList } = useApp();
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [selectedDetailsSup, setSelectedDetailsSup] = useState<Supervisor | null>(null);
   const [supToDemote, setSupToDemote] = useState<{ sup: Supervisor; roleName: string } | null>(null);
@@ -221,37 +223,53 @@ export const SupervisorsDirectoryTab: React.FC<{
         ) : (
           filteredSupervisors.map(sup => {
             const isAssistant = !!(sup.isAssistant || sup.roleType === 'assistant_supervisor');
+            const supStage = sup.supervisedStage || sup.assignedStage || 'عامة';
+            const supAge = sup.birthDate ? calculateExactAge(sup.birthDate) : 0;
+            const { rate: attendanceRate } = computePersonAttendanceStats(attendance, 'supervisor', sup.id);
 
             return (
               <div
                 key={sup.id}
-                className="bg-white dark:bg-[#1a0a12] p-4 sm:p-4.5 rounded-2xl border border-amber-200/90 dark:border-[#381422] hover:border-amber-400 dark:hover:border-[#521c32] shadow-2xs hover:shadow-xs transition-all space-y-3.5"
+                className="bg-white dark:bg-[#1a0a12] p-4 sm:p-4.5 rounded-2xl border border-amber-200/90 dark:border-[#381422] hover:border-amber-400 dark:hover:border-[#521c32] shadow-2xs hover:shadow-xs transition-all space-y-3"
               >
-                {/* 1. Header: Full Name on its own line & single Role + Stage badges underneath */}
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
-                    isAssistant
-                      ? 'bg-gradient-to-tr from-blue-600 to-indigo-500 text-white'
-                      : 'bg-gradient-to-tr from-churchgold-600 to-amber-500 text-burgundy-950 font-black'
-                  }`}>
-                    {isAssistant ? '🤝' : <Crown className="w-5 h-5 text-burgundy-950" />}
-                  </div>
-                  <div className="flex flex-col items-start gap-1.5 min-w-0 flex-1">
-                    <span className="text-base font-bold text-slate-950 dark:text-stone-100 leading-snug break-words w-full">
-                      {sup.name}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`px-2 py-0.5 rounded-lg text-xs font-black whitespace-nowrap ${
-                        isAssistant
-                          ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
-                          : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-churchgold-300 border border-amber-300 dark:border-churchgold-700'
-                      }`}>
-                        {isAssistant ? 'مساعد أمين مرحلة' : 'أمين مرحلة'}
-                      </span>
-                      <span className={`px-2.5 py-0.5 rounded-lg border text-xs font-black whitespace-nowrap ${getStageBadgeClass(sup.supervisedStage || sup.assignedStage || '')}`}>
-                        {sup.supervisedStage || sup.assignedStage || 'عامة'}
-                      </span>
+                {/* Structured 3-Row Vertical Card Content */}
+                <div className="flex flex-col gap-2 w-full min-w-0">
+                  {/* Row 1: Full Name (full width, never truncated) */}
+                  <div className="flex items-center gap-2.5 w-full min-w-0">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
+                      isAssistant
+                        ? 'bg-gradient-to-tr from-blue-600 to-indigo-500 text-white'
+                        : 'bg-gradient-to-tr from-churchgold-600 to-amber-500 text-burgundy-950 font-black'
+                    }`}>
+                      {isAssistant ? '🤝' : <Crown className="w-4.5 h-4.5 text-burgundy-950" />}
                     </div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-stone-100 leading-snug break-words flex-1 min-w-0">
+                      {sup.name}
+                    </h3>
+                  </div>
+
+                  {/* Row 2: Single combined Role + Stage badge (zero duplication) */}
+                  <div className="flex flex-wrap items-center gap-1.5 w-full">
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-lg border text-xs font-bold leading-snug ${getStageBadgeClass(supStage)}`}>
+                      {isAssistant ? 'مساعد أمين فصل' : 'أمين فصل'} - {supStage}
+                    </span>
+                  </div>
+
+                  {/* Row 3: Concise Details (phone, age & attendance rate) */}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-bold text-slate-600 dark:text-stone-300 w-full">
+                    {supAge > 0 && (
+                      <span className="tabular-nums whitespace-nowrap">
+                        {supAge} سنة
+                      </span>
+                    )}
+                    {sup.phone && (
+                      <span className="font-mono font-bold text-slate-700 dark:text-stone-200 whitespace-nowrap" dir="ltr">
+                        {sup.phone}
+                      </span>
+                    )}
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-black border tabular-nums whitespace-nowrap ${getAttendanceBadgeClass(attendanceRate)}`}>
+                      حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
+                    </span>
                   </div>
                 </div>
 
