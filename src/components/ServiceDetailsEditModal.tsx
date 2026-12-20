@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { StageItem, AssistantSupervisor, Child, Servant, Supervisor } from '../types';
+import { StageItem, StageType, AssistantSupervisor, Child, Servant, Supervisor } from '../types';
 import { useApp } from '../context/AppContext';
 import { 
   X, Layers, User, Phone, CheckCircle2, AlertCircle, Trash2, 
   Save, Users, ShieldCheck, MessageCircle, Calendar, Edit3, Plus, UserPlus, Crown
 } from 'lucide-react';
 import { getStageBadgeClass } from '../utils/themeColors';
+import { getStageType, getStageTypeBadgeClass, getStageTypeLabel, getAssignmentRoleLabel } from '../utils/stageUtils';
 import { getWhatsAppHref } from '../utils/phoneHelper';
 import { calculateExactAge } from '../utils/ageUtils';
 
@@ -27,6 +28,7 @@ export const ServiceDetailsEditModal: React.FC<ServiceDetailsEditModalProps> = (
   } = useApp();
 
   const [serviceName, setServiceName] = useState('');
+  const [serviceType, setServiceType] = useState<StageType>('class');
   const [description, setDescription] = useState('');
   const [supervisorName, setSupervisorName] = useState('');
   const [supervisorPhone, setSupervisorPhone] = useState('');
@@ -43,6 +45,7 @@ export const ServiceDetailsEditModal: React.FC<ServiceDetailsEditModalProps> = (
   useEffect(() => {
     if (stage) {
       setServiceName(stage.name || '');
+      setServiceType(getStageType(stage));
       setDescription(stage.description || '');
       setSupervisorName(stage.supervisorName || '');
       setSupervisorPhone(stage.supervisorPhone || '');
@@ -84,9 +87,16 @@ export const ServiceDetailsEditModal: React.FC<ServiceDetailsEditModalProps> = (
 
   if (!isOpen || !stage) return null;
 
-  // Filter children and servants belonging to this stage
-  const stageChildren = children.filter(c => c.stage === stage.name);
-  const stageServants = servants.filter(s => s.assignedStage === stage.name);
+  // Filter children and servants belonging to this stage (including multi-assignments / activities)
+  const stageChildren = children.filter(
+    c => c.stage === stage.name || (Array.isArray(c.secondaryStages) && c.secondaryStages.includes(stage.name))
+  );
+  const stageServants = servants.filter(
+    s =>
+      s.assignedStage === stage.name ||
+      (Array.isArray(s.assignedStages) && s.assignedStages.includes(stage.name)) ||
+      (Array.isArray(s.assignments) && s.assignments.some(a => a.stageName === stage.name))
+  );
   const stageSupervisors = supervisors.filter(sup => sup.supervisedStage === stage.name || sup.assignedStage === stage.name);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -111,8 +121,9 @@ export const ServiceDetailsEditModal: React.FC<ServiceDetailsEditModalProps> = (
       .filter(a => a.name.length > 0);
 
     // 1. Update the stage record
-    updateStage(stage.id, {
+    await updateStage(stage.id, {
       name: trimmedName,
+      type: serviceType,
       description: description.trim(),
       supervisorName: supervisorName.trim(),
       supervisorPhone: supervisorPhone.trim(),
@@ -184,10 +195,13 @@ export const ServiceDetailsEditModal: React.FC<ServiceDetailsEditModalProps> = (
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-black text-amber-50">تفاصيل وتعديل بيانات الخدمة</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base sm:text-lg font-black text-amber-50">تفاصيل وتعديل بيانات المجموعة</h3>
                 <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getStageBadgeClass(stage.name)}`}>
                   {stage.name}
+                </span>
+                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${getStageTypeBadgeClass(getStageType(stage))}`}>
+                  {getStageTypeLabel(getStageType(stage))}
                 </span>
               </div>
               <p className="text-xs text-churchgold-300 mt-0.5">
@@ -292,23 +306,54 @@ export const ServiceDetailsEditModal: React.FC<ServiceDetailsEditModalProps> = (
           {activeSubTab === 'info' && (
             <form onSubmit={handleSave} className="space-y-4">
               
-              {/* Service Name */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-stone-300 mb-1">
-                  اسم الخدمة / المرحلة *
-                </label>
-                <input
-                  type="text"
-                  value={serviceName}
-                  onChange={(e) => setServiceName(e.target.value)}
-                  placeholder="مثال: حضانة، ابتدائي، شباب وخريجين..."
-                  className="w-full bg-stone-50 dark:bg-[#200a14] border border-amber-200/80 dark:border-[#4d1f2e] rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-burgundy-600/30"
-                  required
-                />
-                <p className="text-[10px] text-slate-500 dark:text-stone-400 mt-1">
-                  💡 تغيير الاسم هنا يقوم بتحديث أسماء المراحل تلقائياً لكل الأولاد والخدام المرتبطين بها.
-                </p>
+              {/* Service Name & Type */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-stone-300 mb-1">
+                    اسم الفصل / النشاط *
+                  </label>
+                  <input
+                    type="text"
+                    value={serviceName}
+                    onChange={(e) => setServiceName(e.target.value)}
+                    placeholder="مثال: أولى ابتدائي، كشافة، كورال..."
+                    className="w-full bg-stone-50 dark:bg-[#200a14] border border-amber-200/80 dark:border-[#4d1f2e] rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-burgundy-600/30"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-stone-300 mb-1">
+                    نوع المجموعة *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setServiceType('class')}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                        serviceType === 'class'
+                          ? 'bg-[#7A1523] text-[#F4E6C1] border-[#D4AF37] shadow-xs'
+                          : 'bg-stone-50 dark:bg-[#200a14] text-slate-700 dark:text-stone-300 border-amber-200/80 dark:border-[#4d1f2e]'
+                      }`}
+                    >
+                      فصل عادي
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setServiceType('activity')}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                        serviceType === 'activity'
+                          ? 'bg-indigo-700 text-white border-indigo-400 shadow-xs'
+                          : 'bg-stone-50 dark:bg-[#200a14] text-slate-700 dark:text-stone-300 border-amber-200/80 dark:border-[#4d1f2e]'
+                      }`}
+                    >
+                      نشاط
+                    </button>
+                  </div>
+                </div>
               </div>
+              <p className="text-[10px] text-slate-500 dark:text-stone-400 -mt-2">
+                💡 تغيير الاسم هنا يقوم بتحديث أسماء الفصول تلقائياً لكل الأولاد والخدام المرتبطين بها.
+              </p>
 
               {/* Service Supervisor Selection & Promotion Section (بدل ما يكتب يختار) */}
               <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-[#230b17] border-2 border-amber-300 dark:border-[#4d1d2c] space-y-3 shadow-xs">
@@ -708,7 +753,11 @@ export const ServiceDetailsEditModal: React.FC<ServiceDetailsEditModalProps> = (
                         <div>
                           <div className="text-xs font-black text-slate-900 dark:text-stone-100">{srv.name}</div>
                           <div className="text-[10px] text-slate-500 dark:text-stone-400 flex items-center gap-2">
-                            <span>{srv.roleTitle || 'خادم'}</span>
+                            <span>
+                              {getAssignmentRoleLabel(
+                                srv.assignments?.find(a => a.stageName === stage.name)?.role || srv.roleType || 'khadem'
+                              )}
+                            </span>
                             {srv.phone && <span>📞 {srv.phone}</span>}
                           </div>
                         </div>

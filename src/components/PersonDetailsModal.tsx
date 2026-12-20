@@ -2,13 +2,21 @@ import React from 'react';
 import { Child, Servant, Supervisor } from '../types';
 import { useApp } from '../context/AppContext';
 import { 
-  X, User, Phone, MessageCircle, MapPin, Briefcase, Calendar, 
-  Cake, Edit3, Trash2, ShieldCheck, Heart, FileText, CheckCircle2,
-  XCircle, Award, Home, Mail, UserCheck, Users
+  X, Phone, MessageCircle, Calendar, 
+  Cake, Edit3, Trash2, ShieldCheck, FileText,
+  Award, Users, Briefcase, HeartHandshake
 } from 'lucide-react';
 import { getStageBadgeClass } from '../utils/themeColors';
 import { calculateExactAge } from '../utils/ageUtils';
 import { getWhatsAppHref } from '../utils/phoneHelper';
+import {
+  computePersonAttendanceStats,
+  getAttendanceBadgeClass,
+  getStageTypeByName,
+  getStageTypeBadgeClass,
+  getStageTypeLabel,
+  getAssignmentRoleLabel
+} from '../utils/stageUtils';
 
 interface PersonDetailsModalProps {
   isOpen: boolean;
@@ -29,7 +37,7 @@ export const PersonDetailsModal: React.FC<PersonDetailsModalProps> = ({
   onDelete,
   onViewAttendanceHistory
 }) => {
-  const { attendance, currentUser } = useApp();
+  const { attendance, currentUser, stagesList } = useApp();
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
 
   if (!isOpen || !person) return null;
@@ -43,21 +51,15 @@ export const PersonDetailsModal: React.FC<PersonDetailsModalProps> = ({
   const servant = isServant ? (person as Servant) : null;
   const supervisor = isSupervisor ? (person as Supervisor) : null;
 
-  const stage = child?.stage || servant?.assignedStage || supervisor?.supervisedStage || supervisor?.assignedStage || 'عامة';
+  const stage = child?.stage || servant?.assignedStage || supervisor?.supervisedStage || supervisor?.assignedStage || 'في انتظار التعيين';
 
   // Attendance stats for this person
   const targetType = isChild ? 'child' : isServant ? 'servant' : 'supervisor';
-  const personRecords = attendance
-    .filter(a => a.targetType === targetType && a.records[person.id])
-    .map(a => a.records[person.id]);
-
-  const totalRecorded = personRecords.length;
-  const presentCount = personRecords.filter(r => r.status === 'present').length;
-  const absentCount = personRecords.filter(r => r.status === 'absent').length;
-
-  const attendanceRate = totalRecorded > 0 
-    ? Math.round((presentCount / totalRecorded) * 100) 
-    : 0;
+  const { presentCount, absentCount, totalRecorded, rate: attendanceRate } = computePersonAttendanceStats(
+    attendance,
+    targetType,
+    person.id
+  );
 
   // Birthday check
   const currentMonth = new Date().getMonth() + 1;
@@ -214,11 +216,33 @@ export const PersonDetailsModal: React.FC<PersonDetailsModalProps> = ({
                 </span>
               </div>
 
+              <div className="col-span-2 bg-white dark:bg-[#18080f] p-3 rounded-xl border border-amber-200/60 dark:border-[#33111d] shadow-2xs">
+                <span className="text-xs text-slate-700 dark:text-stone-300 font-bold mb-0.5 flex items-center gap-1.5">
+                  <HeartHandshake className="w-3.5 h-3.5 text-churchgold-600" />
+                  <span>أب الاعتراف:</span>
+                </span>
+                <span className="font-black text-sm text-slate-950 dark:text-stone-100 block">
+                  {(person as any).confessionFather || 'غير مسجل'}
+                </span>
+              </div>
+
+              {!isChild && (
+                <div className="col-span-2 bg-white dark:bg-[#18080f] p-3 rounded-xl border border-amber-200/60 dark:border-[#33111d] shadow-2xs">
+                  <span className="text-xs text-slate-700 dark:text-stone-300 font-bold mb-0.5 flex items-center gap-1.5">
+                    <Briefcase className="w-3.5 h-3.5 text-churchgold-600" />
+                    <span>الوظيفة / العمل:</span>
+                  </span>
+                  <span className="font-black text-sm text-slate-950 dark:text-stone-100 block">
+                    {(person as any).job || 'غير مسجل'}
+                  </span>
+                </div>
+              )}
+
               {isChild && (
                 <div className="col-span-2 bg-white dark:bg-[#18080f] p-3 rounded-xl border border-amber-200/60 dark:border-[#33111d] shadow-2xs">
                   <span className="text-xs text-slate-700 dark:text-stone-300 block font-bold mb-0.5">النوع:</span>
                   <span className="font-black text-sm text-slate-950 dark:text-stone-100 block">
-                    {child?.gender === 'boy' ? 'ولد 👦' : 'بنت 👧'}
+                    {child?.gender === 'boy' ? 'ولد' : 'بنت'}
                   </span>
                 </div>
               )}
@@ -232,7 +256,7 @@ export const PersonDetailsModal: React.FC<PersonDetailsModalProps> = ({
               <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-[#240b17] border border-amber-200/90 dark:border-[#4d1f2e] space-y-2.5 shadow-2xs">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-burgundy-950 dark:text-churchgold-300">
-                    <User className="w-4 h-4 text-churchgold-600" />
+                    <Users className="w-4 h-4 text-churchgold-600" />
                     <span>ولي الأمر الأساسي</span>
                   </div>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-burgundy-100 dark:bg-[#381120] text-burgundy-950 dark:text-churchgold-300">
@@ -336,14 +360,21 @@ export const PersonDetailsModal: React.FC<PersonDetailsModalProps> = ({
               {child.secondaryStages && child.secondaryStages.length > 0 && (
                 <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-[#250d18] border border-amber-200/90 dark:border-[#4d1d2c] space-y-2">
                   <div className="text-xs sm:text-sm font-black text-burgundy-900 dark:text-churchgold-300">
-                    مراحل وأنشطة إضافية للمخدوم (مراحل متعددة)
+                    الأنشطة والمجموعات الإضافية
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {child.secondaryStages.map(st => (
-                      <span key={st} className="px-3 py-1 rounded-xl text-xs font-black bg-white dark:bg-[#1a0a12] text-amber-950 dark:text-churchgold-300 border border-amber-300 dark:border-[#521c32] shadow-2xs">
-                        ✨ {st}
-                      </span>
-                    ))}
+                    {child.secondaryStages.map(st => {
+                      const stType = getStageTypeByName(st, stagesList);
+                      return (
+                        <span
+                          key={st}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black border shadow-2xs ${getStageTypeBadgeClass(stType)}`}
+                        >
+                          <span>{st}</span>
+                          <span className="text-[10px] opacity-80">({getStageTypeLabel(stType)})</span>
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -355,49 +386,58 @@ export const PersonDetailsModal: React.FC<PersonDetailsModalProps> = ({
             <div className="p-3.5 rounded-2xl bg-amber-50/50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1f2e] space-y-2.5">
               <div className="text-xs font-black text-burgundy-900 dark:text-churchgold-300 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-churchgold-600" />
-                <span>البيانات الكنسية والخدمية للخادم</span>
+                <span>التسكين والصلاحيات داخل الفصول والأنشطة</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="col-span-2 bg-white dark:bg-[#18080f] p-2.5 rounded-xl border border-amber-100 dark:border-[#381421]">
-                  <span className="text-[10px] text-slate-500 dark:text-stone-400 block">المرحلة الأساسية:</span>
-                  <span className="font-bold text-slate-900 dark:text-stone-100">{stage}</span>
-                </div>
-                {isServant && servant?.assignedStages && servant.assignedStages.length > 0 && (
-                  <div className="col-span-2 bg-white dark:bg-[#18080f] p-2.5 rounded-xl border border-amber-100 dark:border-[#381421]">
-                    <span className="text-[10px] text-slate-500 dark:text-stone-400 block mb-1 font-bold">مراحل إضافية يخدم بها الخادم:</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {servant.assignedStages.map(st => (
-                        <span key={st} className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-[#12281c] text-emerald-800 dark:text-emerald-300 border border-emerald-300/70 dark:border-[#1d4633]">
-                          ✓ {st}
+              {isServant && servant?.assignments && servant.assignments.length > 0 ? (
+                <div className="space-y-1.5">
+                  {servant.assignments.map((a, idx) => {
+                    const stType = getStageTypeByName(a.stageName, stagesList);
+                    return (
+                      <div
+                        key={idx}
+                        className="bg-white dark:bg-[#18080f] p-2.5 rounded-xl border border-amber-100 dark:border-[#381421] flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-black text-slate-900 dark:text-stone-100">{a.stageName}</span>
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getStageTypeBadgeClass(stType)}`}>
+                            {getStageTypeLabel(stType)}
+                          </span>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-burgundy-100 dark:bg-[#381120] text-burgundy-900 dark:text-churchgold-300 shrink-0">
+                          {getAssignmentRoleLabel(a.role)}
                         </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {isServant && servant?.roleTitle && (
-                  <div className="col-span-2 bg-white dark:bg-[#18080f] p-2 rounded-xl border border-amber-100 dark:border-[#381421]">
-                    <span className="text-[10px] text-slate-500 dark:text-stone-400 block">الصفة الكنسية:</span>
-                    <span className="font-bold text-burgundy-900 dark:text-churchgold-300">{servant.roleTitle}</span>
-                  </div>
-                )}
-              </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bg-white dark:bg-[#18080f] p-2.5 rounded-xl border border-amber-100 dark:border-[#381421] flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-900 dark:text-stone-100">{stage}</span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
+                    {isServant && (stage === 'في انتظار التعيين' || stage === 'عامة')
+                      ? 'تحت التوزيع'
+                      : isSupervisor
+                      ? supervisor?.title || 'أمين فصل'
+                      : servant?.roleTitle || 'خادم'}
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
-
-          {/* SECTION 5: Attendance Summary */}
-          {totalRecorded > 0 ? (
-            <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-[#200a14] border border-amber-200/80 dark:border-[#381622] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-stone-100">
-                  <Award className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400" />
-                  <span>ملخص نسبة الحضور والغياب:</span>
-                </div>
-                <span className="text-xs font-black px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                  {attendanceRate}% نسبة الحضور
-                </span>
+          {/* SECTION 5: Dynamic Attendance Summary */}
+          <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-[#200a14] border border-amber-200/80 dark:border-[#381622] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-stone-100">
+                <Award className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400" />
+                <span>نسبة الحضور والغياب</span>
               </div>
+              <span className={`text-xs font-black px-2.5 py-0.5 rounded-lg border tabular-nums ${getAttendanceBadgeClass(attendanceRate)}`}>
+                حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
+              </span>
+            </div>
 
+            {totalRecorded > 0 ? (
               <div className="grid grid-cols-2 gap-2 text-center text-xs">
                 <div className="p-2 rounded-xl bg-emerald-50 dark:bg-[#12241b] border border-emerald-200/60 dark:border-emerald-900/60">
                   <div className="font-black text-emerald-700 dark:text-emerald-400">{presentCount}</div>
@@ -408,12 +448,12 @@ export const PersonDetailsModal: React.FC<PersonDetailsModalProps> = ({
                   <div className="text-[10px] text-slate-500 dark:text-stone-400">غائب</div>
                 </div>
               </div>
-            </div>
-          ) : (
-            <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-[#200a14] border border-amber-100 dark:border-[#381622] text-center text-xs text-slate-500 dark:text-stone-400">
-              لم يُسجل حضور أو غياب بعد في الأنشطة الأخيرة.
-            </div>
-          )}
+            ) : (
+              <div className="text-center text-xs text-slate-500 dark:text-stone-400">
+                لم يُسجل حضور أو غياب بعد.
+              </div>
+            )}
+          </div>
 
           {/* SECTION 6: Notes Section if available */}
           {person.notes && (

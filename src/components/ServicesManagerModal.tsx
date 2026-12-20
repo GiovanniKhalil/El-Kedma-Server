@@ -8,7 +8,8 @@ import {
 import { getStageBadgeClass } from '../utils/themeColors';
 import { ServiceDetailsEditModal } from './ServiceDetailsEditModal';
 import { SeasonalEventsManager } from './SeasonalEventsManager';
-import { StageItem } from '../types';
+import { StageItem, StageType } from '../types';
+import { getStageType, getStageTypeBadgeClass, getStageTypeLabel } from '../utils/stageUtils';
 
 interface ServicesManagerModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({ isOp
 
   // New Service Form
   const [newServiceName, setNewServiceName] = useState('');
+  const [newServiceType, setNewServiceType] = useState<StageType>('class');
   const [newServiceDesc, setNewServiceDesc] = useState('');
   const [newSupervisorName, setNewSupervisorName] = useState('');
   const [newSupervisorPhone, setNewSupervisorPhone] = useState('');
@@ -93,12 +95,19 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({ isOp
     }
 
     try {
-      await addStage(name, newServiceDesc.trim(), newSupervisorName.trim(), newSupervisorPhone.trim());
+      await addStage(
+        name,
+        newServiceDesc.trim(),
+        newSupervisorName.trim(),
+        newSupervisorPhone.trim(),
+        newServiceType
+      );
       if (newSupervisorServantId) {
-        await assignServantRole(newSupervisorServantId, name, 'captain', `أمين مرحلة (${name})`);
+        await assignServantRole(newSupervisorServantId, name, 'captain', `أمين فصل (${name})`);
       }
-      setSuccessMsg(`تمت إضافة خدمة "${name}"${newSupervisorServantId ? ' وترقية أمينها' : ''} بنجاح!`);
+      setSuccessMsg(`تمت إضافة ${newServiceType === 'activity' ? 'نشاط' : 'فصل'} "${name}"${newSupervisorServantId ? ' وترقية أمينه' : ''} بنجاح!`);
       setNewServiceName('');
+      setNewServiceType('class');
       setNewServiceDesc('');
       setNewSupervisorName('');
       setNewSupervisorPhone('');
@@ -308,16 +317,46 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({ isOp
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-stone-300 mb-1">
-                      اسم الخدمة أو الفصل *
+                      اسم الفصل أو النشاط *
                     </label>
                     <input
                       type="text"
                       required
                       value={newServiceName}
                       onChange={(e) => setNewServiceName(e.target.value)}
-                      placeholder="مثال: شباب وخريجين، كشافة، كورال..."
+                      placeholder="مثال: أولى ابتدائي، كشافة، كورال..."
                       className="w-full bg-white dark:bg-[#280c18] border border-amber-200/80 dark:border-[#4d1f2e] rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-burgundy-600/30"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-stone-300 mb-1">
+                      نوع المجموعة *
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setNewServiceType('class')}
+                        className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                          newServiceType === 'class'
+                            ? 'bg-[#7A1523] text-[#F4E6C1] border-[#D4AF37] shadow-xs'
+                            : 'bg-white dark:bg-[#280c18] text-slate-700 dark:text-stone-300 border-amber-200/80 dark:border-[#4d1f2e]'
+                        }`}
+                      >
+                        فصل عادي
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewServiceType('activity')}
+                        className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                          newServiceType === 'activity'
+                            ? 'bg-indigo-700 text-white border-indigo-400 shadow-xs'
+                            : 'bg-white dark:bg-[#280c18] text-slate-700 dark:text-stone-300 border-amber-200/80 dark:border-[#4d1f2e]'
+                        }`}
+                      >
+                        نشاط
+                      </button>
+                    </div>
                   </div>
 
                   <div className="sm:col-span-2 space-y-2.5 p-3.5 rounded-2xl bg-amber-50/80 dark:bg-[#280c18] border-2 border-amber-300 dark:border-[#4d1f2e]">
@@ -446,8 +485,16 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({ isOp
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {stagesList.map((stage) => {
-                    const stageKids = children.filter(c => c.stage === stage.name).length;
-                    const stageServants = servants.filter(s => s.assignedStage === stage.name).length;
+                    const stgType = getStageType(stage);
+                    const stageKids = children.filter(
+                      c => c.stage === stage.name || (Array.isArray(c.secondaryStages) && c.secondaryStages.includes(stage.name))
+                    ).length;
+                    const stageServants = servants.filter(
+                      s =>
+                        s.assignedStage === stage.name ||
+                        (Array.isArray(s.assignedStages) && s.assignedStages.includes(stage.name)) ||
+                        (Array.isArray(s.assignments) && s.assignments.some(a => a.stageName === stage.name))
+                    ).length;
                     const assistantsCount = stage.assistantSupervisors?.length || 0;
 
                     return (
@@ -461,8 +508,8 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({ isOp
                             <span className="font-black text-slate-900 dark:text-stone-100 text-sm group-hover:text-burgundy-900 dark:group-hover:text-churchgold-300 transition-colors">
                               {stage.name}
                             </span>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${getStageBadgeClass(stage.name)}`}>
-                              {stage.isCustom ? 'خدمة مضافة' : 'أساسية'}
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border shrink-0 ${getStageTypeBadgeClass(stgType)}`}>
+                              {getStageTypeLabel(stgType)}
                             </span>
                           </div>
 

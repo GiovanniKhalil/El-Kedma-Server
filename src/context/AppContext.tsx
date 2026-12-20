@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
-  Role, Stage, StageItem, AssistantSupervisor, ClassAssignment, ClassAssignmentRole,
+  Role, Stage, StageType, StageItem, AssistantSupervisor, ClassAssignment, ClassAssignmentRole,
   Child, Servant, Supervisor, Book, AttendanceRecord, AttendanceStatus,
   ChildEventType, StaffEventType, FilterState, AppUser, ChurchEventNotification,
   ThemeMode, PendingRegistration, SeasonalEvent
@@ -99,11 +99,18 @@ interface AppContextType {
 
   // Stages & Services List Management
   stagesList: StageItem[];
-  addStage: (name: string, description?: string, supervisorName?: string, supervisorPhone?: string) => Promise<void>;
+  addStage: (
+    name: string,
+    description?: string,
+    supervisorName?: string,
+    supervisorPhone?: string,
+    type?: StageType
+  ) => Promise<void>;
   updateStage: (
     stageId: string,
     updatedData: {
       name: string;
+      type?: StageType;
       description?: string;
       supervisorName?: string;
       supervisorPhone?: string;
@@ -640,6 +647,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           password: firestoreUser.passwordHash || existingCurr?.password || '',
           birthDate: firestoreUser.birthDate || existingCurr?.birthDate,
           job: firestoreUser.job || existingCurr?.job,
+          confessionFather: firestoreUser.confessionFather || existingCurr?.confessionFather,
           area: firestoreUser.area || existingCurr?.area,
           notes: firestoreUser.notes || existingCurr?.notes,
           createdAt: firestoreUser.createdAt || existingCurr?.createdAt || new Date().toISOString().split('T')[0],
@@ -821,6 +829,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       const mapped: StageItem[] = firestoreStages.map(st => ({
         id: st.id,
         name: st.name,
+        type: st.type === 'activity' ? 'activity' : 'class',
         description: st.description || '',
         supervisorName: st.supervisorName || '',
         supervisorPhone: st.supervisorPhone || '',
@@ -855,6 +864,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           birthMonth,
           area: m.area || 'شبرا - مسرة',
           address: m.address || '',
+          confessionFather: m.confessionFather || '',
           notes: m.notes || '',
           phone: m.phone || '',
           parentName: m.parentName || (m.parentPhone ? `ولي أمر (${m.fullName})` : 'ولي الأمر'),
@@ -975,6 +985,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             password: pass,
             birthDate: fu.birthDate || prevUser?.birthDate,
             job: fu.job || prevUser?.job,
+            confessionFather: fu.confessionFather || prevUser?.confessionFather,
             area: fu.area || prevUser?.area,
             notes: fu.notes || prevUser?.notes,
             createdAt: fu.createdAt || prevUser?.createdAt || new Date().toISOString().split('T')[0],
@@ -1073,6 +1084,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             assignments,
             area: u.area || 'المعراج السفلي',
             job: u.job || 'خادم',
+            confessionFather: u.confessionFather || '',
             birthDate: u.birthDate || '1995-01-01',
             birthMonth: u.birthDate ? parseBirthDateParts(u.birthDate, 1).month : 1,
             roleType,
@@ -1114,6 +1126,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             title: isAssistant ? `مساعد أمين مرحلة (${stage})` : `أمين مرحلة (${stage})`,
             area: u.area || 'المعراج السفلي',
             job: u.job || 'خادم',
+            confessionFather: u.confessionFather || '',
             birthDate: u.birthDate || '1995-01-01',
             birthMonth: u.birthDate ? parseBirthDateParts(u.birthDate, 1).month : 1,
             notes: u.notes || '',
@@ -1494,6 +1507,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             password: firestoreUser.passwordHash || found?.password || '',
             birthDate: firestoreUser.birthDate || found?.birthDate,
             job: firestoreUser.job || found?.job,
+            confessionFather: firestoreUser.confessionFather || found?.confessionFather,
             area: firestoreUser.area || found?.area,
             notes: firestoreUser.notes || found?.notes,
             createdAt: firestoreUser.createdAt || found?.createdAt || new Date().toISOString().split('T')[0]
@@ -1881,7 +1895,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         isAdminAssistant: newUser.isAdminAssistant,
         canAssignMakhdomeen: newUser.canAssignMakhdomeen,
         birthDate: userData.birthDate || '1995-01-01',
-        job: userData.job || 'خادم',
+        job: userData.job || '',
+        confessionFather: userData.confessionFather || '',
         area: userData.area || 'المعراج السفلي',
         notes: userData.notes || '',
         createdAt: new Date().toISOString()
@@ -1965,9 +1980,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     const nextPhone = updatedPayload.phone ?? existingUser?.phone ?? '';
     const primaryStage =
       candidateAssignments[0]?.stageName ||
-      updatedPayload.assignedStage ||
-      existingUser?.assignedStage ||
-      'عامة';
+      (Array.isArray(userData.assignments) && userData.assignments.length === 0
+        ? (updatedPayload.assignedStage || 'في انتظار التعيين')
+        : (updatedPayload.assignedStage || existingUser?.assignedStage || 'في انتظار التعيين'));
 
     // If admin sets a new password for another user, update Firebase Auth via secondaryAuth too
     if (rawNewPassword && !isSelfUpdate && existingUser?.role !== 'amin_khedma_am') {
@@ -2017,6 +2032,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           canAssignMakhdomeen: updatedPayload.canAssignMakhdomeen ?? existingUser?.canAssignMakhdomeen ?? true,
           birthDate: updatedPayload.birthDate ?? existingUser?.birthDate,
           job: updatedPayload.job ?? existingUser?.job,
+          confessionFather: updatedPayload.confessionFather ?? existingUser?.confessionFather,
           area: updatedPayload.area ?? existingUser?.area,
           notes: updatedPayload.notes ?? existingUser?.notes,
           avatarUrl: updatedPayload.avatarUrl ?? existingUser?.avatarUrl,
@@ -2089,6 +2105,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       if (updatedPayload.canAssignMakhdomeen !== undefined) updateData.canAssignMakhdomeen = updatedPayload.canAssignMakhdomeen;
       if (updatedPayload.notes !== undefined) updateData.notes = updatedPayload.notes;
       if (updatedPayload.job !== undefined) updateData.job = updatedPayload.job;
+      if (updatedPayload.confessionFather !== undefined) updateData.confessionFather = updatedPayload.confessionFather;
       if (updatedPayload.area !== undefined) updateData.area = updatedPayload.area;
       if (updatedPayload.birthDate !== undefined) updateData.birthDate = updatedPayload.birthDate;
       if (updatedPayload.avatarUrl !== undefined) updateData.avatarUrl = updatedPayload.avatarUrl;
@@ -2277,13 +2294,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
   // ============================================================================
   // Stages CRUD (Persisted to /stages in Firestore)
   // ============================================================================
-  const addStage = async (name: string, description?: string, supervisorName?: string, supervisorPhone?: string) => {
+  const addStage = async (
+    name: string,
+    description?: string,
+    supervisorName?: string,
+    supervisorPhone?: string,
+    type: StageType = 'class'
+  ) => {
     const trimmed = name.trim();
     if (!trimmed) return;
     if (stagesListRef.current.some(s => s.name === trimmed)) return;
     const newStageItem: StageItem = {
       id: 'stg_' + Date.now(),
       name: trimmed,
+      type: type === 'activity' ? 'activity' : 'class',
       description: description || '',
       supervisorName: supervisorName?.trim() || '',
       supervisorPhone: supervisorPhone?.trim() || '',
@@ -2302,6 +2326,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     stageId: string,
     updatedData: {
       name: string;
+      type?: StageType;
       description?: string;
       supervisorName?: string;
       supervisorPhone?: string;
@@ -2317,6 +2342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     const updatedStage: StageItem = {
       ...existing,
       name: newName,
+      type: updatedData.type !== undefined ? (updatedData.type === 'activity' ? 'activity' : 'class') : (existing.type === 'activity' ? 'activity' : 'class'),
       description: updatedData.description !== undefined ? updatedData.description : existing.description,
       supervisorName: updatedData.supervisorName !== undefined ? updatedData.supervisorName : existing.supervisorName,
       supervisorPhone: updatedData.supervisorPhone !== undefined ? updatedData.supervisorPhone : existing.supervisorPhone,
@@ -2337,7 +2363,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         .filter(c => c.stage === oldName)
         .map(c => ({ id: c.id, stage: newName, stageId }));
 
-      setChildren(prev => prev.map(c => (c.stage === oldName ? { ...c, stage: newName, stageId } : c)));
+      setChildren(prev =>
+        prev.map(c => {
+          const nextSecondary = Array.isArray(c.secondaryStages)
+            ? c.secondaryStages.map(st => (st === oldName ? newName : st))
+            : c.secondaryStages;
+          if (c.stage === oldName || (c.secondaryStages && c.secondaryStages.includes(oldName))) {
+            return {
+              ...c,
+              stage: c.stage === oldName ? newName : c.stage,
+              stageId: c.stage === oldName ? stageId : c.stageId,
+              secondaryStages: nextSecondary
+            };
+          }
+          return c;
+        })
+      );
       if (childUpdates.length > 0) {
         batchUpdateMakhdomeenStagesInFirestore(childUpdates).catch(err =>
           console.warn('Failed to cascade child stage rename:', err)
@@ -2522,6 +2563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           gender: childData.gender,
           area: childData.area || '',
           address: childData.address || '',
+          confessionFather: childData.confessionFather || '',
           notes: childData.notes || '',
           phone: childData.phone || '',
           parentName: childData.parentName || '',
@@ -2571,6 +2613,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           gender: c.gender,
           area: c.area || '',
           address: c.address || '',
+          confessionFather: c.confessionFather || '',
           notes: c.notes || '',
           phone: c.phone || '',
           parentName: c.parentName || '',
@@ -2617,6 +2660,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       if (sanitizedChildData.gender !== undefined) updateData.gender = sanitizedChildData.gender;
       if (sanitizedChildData.area !== undefined) updateData.area = sanitizedChildData.area;
       if (sanitizedChildData.address !== undefined) updateData.address = sanitizedChildData.address;
+      if (sanitizedChildData.confessionFather !== undefined) updateData.confessionFather = sanitizedChildData.confessionFather;
       if (sanitizedChildData.notes !== undefined) updateData.notes = sanitizedChildData.notes;
       if (sanitizedChildData.phone !== undefined) updateData.phone = sanitizedChildData.phone;
       if (sanitizedChildData.parentName !== undefined) updateData.parentName = sanitizedChildData.parentName;
@@ -2713,7 +2757,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         isFirstLogin: true,
         mustChangePassword: true,
         birthDate: servantData.birthDate || '1995-01-01',
-        job: servantData.job || 'خادم',
+        job: servantData.job || '',
+        confessionFather: servantData.confessionFather || '',
         area: servantData.area || 'المعراج السفلي',
         notes: servantData.notes || '',
         createdAt: new Date().toISOString()
@@ -2732,34 +2777,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     const matchedUser = usersRef.current.find(u => u.id === id);
     const targetServant = servantsRef.current.find(s => s.id === id);
     const canonicalUid = matchedUser?.id || id;
-    const nextStage = servantData.assignedStage || matchedUser?.assignedStage || targetServant?.assignedStage || 'عامة';
+
+    const explicitAssignmentsProvided = Array.isArray(servantData.assignments);
+    const explicitEmptyAssignments = explicitAssignmentsProvided && (servantData.assignments?.length || 0) === 0;
+
+    const rawNextAssignments = explicitAssignmentsProvided
+      ? buildAssignmentsForUser(
+          {
+            role: servantData.roleType === 'general_dock' ? 'general_dock' : (matchedUser?.role || 'khadem'),
+            assignedStage: explicitEmptyAssignments ? 'في انتظار التعيين' : (servantData.assignedStage || servantData.assignments?.[0]?.stageName || 'في انتظار التعيين'),
+            assignments: servantData.assignments
+          },
+          stagesListRef.current
+        )
+      : buildAssignmentsForUser(
+          {
+            role: servantData.roleType === 'captain'
+              ? 'amin_fasl'
+              : servantData.roleType === 'first_mate'
+              ? 'mosaed_amin'
+              : servantData.roleType === 'general_dock'
+              ? 'general_dock'
+              : (matchedUser?.role || 'khadem'),
+            assignedStage: servantData.assignedStage || matchedUser?.assignedStage || targetServant?.assignedStage || 'في انتظار التعيين',
+            assignedStages: servantData.assignedStages ?? matchedUser?.assignedStages,
+            assignments: matchedUser?.assignments
+          },
+          stagesListRef.current
+        );
+
+    const nextStage =
+      rawNextAssignments[0]?.stageName ||
+      (explicitEmptyAssignments
+        ? (servantData.assignedStage === 'عامة' ? 'عامة' : 'في انتظار التعيين')
+        : (servantData.assignedStage || matchedUser?.assignedStage || targetServant?.assignedStage || 'في انتظار التعيين'));
+
+    const hasCaptain = rawNextAssignments.some(a => a.role === 'amin_fasl');
+    const hasFirstMate = rawNextAssignments.some(a => a.role === 'mosaed_amin');
     const nextRole: Role =
-      servantData.roleType === 'captain'
+      matchedUser?.role === 'amin_khedma_am'
+        ? 'amin_khedma_am'
+        : hasCaptain
         ? 'amin_fasl'
-        : servantData.roleType === 'first_mate'
+        : hasFirstMate
         ? 'mosaed_amin'
-        : servantData.roleType === 'general_dock'
+        : rawNextAssignments.length === 0
         ? 'general_dock'
-        : (matchedUser?.role || 'khadem');
+        : 'khadem';
 
-    const nextAssignments = buildAssignmentsForUser(
-      {
-        role: nextRole,
-        assignedStage: nextStage,
-        assignedStages: servantData.assignedStages ?? matchedUser?.assignedStages,
-        assignments: servantData.assignments ?? matchedUser?.assignments
-      },
-      stagesListRef.current
-    );
+    const nextRoleType: Servant['roleType'] =
+      hasCaptain ? 'captain' : hasFirstMate ? 'first_mate' : rawNextAssignments.length === 0 ? 'general_dock' : 'crew';
 
-    const invariantErr = validateAssignmentsInvariants(canonicalUid, nextAssignments, usersRef.current, nextRole);
+    const nextRoleTitle =
+      servantData.roleTitle ||
+      (rawNextAssignments.length === 0
+        ? (nextStage === 'عامة' ? 'خادم عام' : 'في انتظار التعيين')
+        : hasCaptain
+        ? `أمين فصل (${rawNextAssignments.find(a => a.role === 'amin_fasl')?.stageName || nextStage})`
+        : hasFirstMate
+        ? `مساعد أمين فصل (${rawNextAssignments.find(a => a.role === 'mosaed_amin')?.stageName || nextStage})`
+        : `خادم (${nextStage})`);
+
+    const invariantErr = validateAssignmentsInvariants(canonicalUid, rawNextAssignments, usersRef.current, nextRole);
     if (invariantErr) {
       throw new Error(invariantErr);
     }
 
     setServants(prev =>
       prev.map(item =>
-        item.id === id ? { ...item, ...servantData, assignedStage: nextStage, assignments: nextAssignments } : item
+        item.id === id
+          ? {
+              ...item,
+              ...servantData,
+              assignedStage: nextStage,
+              assignedStages: rawNextAssignments.slice(1).map(a => a.stageName),
+              assignments: rawNextAssignments,
+              roleType: nextRoleType,
+              roleTitle: nextRoleTitle
+            }
+          : item
       )
     );
 
@@ -2768,13 +2864,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         uid: canonicalUid,
         assignedClass: nextStage,
         assignedStage: nextStage,
-        assignedStages: nextAssignments.slice(1).map(a => a.stageName),
-        assignments: nextAssignments,
+        assignedStages: rawNextAssignments.slice(1).map(a => a.stageName),
+        assignments: rawNextAssignments,
         role: nextRole
       };
       if (servantData.name) payload.fullName = servantData.name;
       if (servantData.phone !== undefined) payload.phone = servantData.phone;
       if (servantData.job !== undefined) payload.job = servantData.job;
+      if (servantData.confessionFather !== undefined) payload.confessionFather = servantData.confessionFather;
       if (servantData.area !== undefined) payload.area = servantData.area;
       if (servantData.birthDate !== undefined) payload.birthDate = servantData.birthDate;
       if (servantData.notes !== undefined) payload.notes = servantData.notes;
@@ -3513,6 +3610,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       ...(profileData.phone !== undefined ? { phone: profileData.phone } : {}),
       ...(profileData.birthDate !== undefined ? { birthDate: profileData.birthDate } : {}),
       ...(profileData.job !== undefined ? { job: profileData.job } : {}),
+      ...(profileData.confessionFather !== undefined ? { confessionFather: profileData.confessionFather } : {}),
       ...(profileData.area !== undefined ? { area: profileData.area } : {}),
       ...(profileData.notes !== undefined ? { notes: profileData.notes } : {}),
       ...(profileData.avatarUrl !== undefined ? { avatarUrl: profileData.avatarUrl } : {})
@@ -3534,7 +3632,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         phone: updatedUser.phone || '',
         birthDate: updatedUser.birthDate || '',
         notes: updatedUser.notes || '',
-        job: updatedUser.job || 'خادم',
+        job: updatedUser.job || '',
+        confessionFather: updatedUser.confessionFather || '',
         area: updatedUser.area || '',
         avatarUrl: updatedUser.avatarUrl || ''
       });

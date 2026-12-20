@@ -23,6 +23,14 @@ import {
   UNASSIGNED_STAGE_VALUE
 } from '../utils/excelService';
 import { getWhatsAppHref } from '../utils/phoneHelper';
+import {
+  computePersonAttendanceStats,
+  getAttendanceBadgeClass,
+  getStageType,
+  getStageTypeByName,
+  getStageTypeBadgeClass,
+  getStageTypeLabel
+} from '../utils/stageUtils';
 
 type FilterCriterion = 'all' | 'stage' | 'area' | 'birthMonth' | 'age';
 
@@ -32,7 +40,7 @@ export const ChildrenDirectoryTab: React.FC<{
   onViewChild: (child: Child) => void;
 }> = ({ onAddChild, onEditChild, onViewChild }) => {
   const { 
-    children, addChild, batchAddChildren, deleteChild, filters, setFilters, 
+    children, attendance, addChild, batchAddChildren, deleteChild, filters, setFilters, 
     resetFilters, role, currentUser, selectedStageScope, activeStageName, stagesList, addStage, promoteAllStages 
   } = useApp();
   const [viewingAttendanceChild, setViewingAttendanceChild] = useState<Child | null>(null);
@@ -331,7 +339,9 @@ export const ChildrenDirectoryTab: React.FC<{
               >
                 <option value="all">{role === 'amin_khedma_am' ? 'جميع المراحل' : 'جميع مراحلي'}</option>
                 {(role === 'amin_khedma_am' ? stagesList.map(s => s.name) : userStages).map(stgName => (
-                  <option key={stgName} value={stgName}>{stgName}</option>
+                  <option key={stgName} value={stgName}>
+                    {stgName} ({getStageTypeLabel(getStageTypeByName(stgName, stagesList))})
+                  </option>
                 ))}
               </select>
             )}
@@ -397,7 +407,9 @@ export const ChildrenDirectoryTab: React.FC<{
                 >
                   <option value="all">الكل</option>
                   {stagesList.map(s => (
-                    <option key={s.id || s.name} value={s.name}>{s.name}</option>
+                    <option key={s.id || s.name} value={s.name}>
+                      {s.name} ({getStageTypeLabel(getStageType(s))})
+                    </option>
                   ))}
                 </select>
               </div>
@@ -463,6 +475,8 @@ export const ChildrenDirectoryTab: React.FC<{
         ) : (
           filteredChildren.map(child => {
             const hasMultipleStages = child.secondaryStages && child.secondaryStages.length > 0;
+            const { rate: attendanceRate } = computePersonAttendanceStats(attendance, 'child', child.id);
+            const primaryType = getStageTypeByName(child.stage, stagesList);
 
             return (
               <div
@@ -483,8 +497,12 @@ export const ChildrenDirectoryTab: React.FC<{
                       <div className="font-black text-sm sm:text-base text-slate-950 dark:text-stone-100 truncate block">
                         {child.name}
                       </div>
-                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold tabular-nums">
-                        السن: {calculateExactAge(child.birthDate, child.age)} سنة • {child.gender === 'boy' ? 'ولد 👦' : 'بنت 👧'}
+                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold tabular-nums flex items-center flex-wrap gap-1.5 mt-0.5">
+                        <span>السن: {calculateExactAge(child.birthDate, child.age)} سنة</span>
+                        <span>• {child.gender === 'boy' ? 'ولد' : 'بنت'}</span>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${getAttendanceBadgeClass(attendanceRate)}`}>
+                          حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -493,14 +511,21 @@ export const ChildrenDirectoryTab: React.FC<{
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     <span className={`px-2.5 py-1 rounded-lg border text-xs font-black ${getStageBadgeClass(child.stage)}`}>
                       {child.stage}
+                      <span className="text-[9px] opacity-75 mr-1">({getStageTypeLabel(primaryType)})</span>
                     </span>
                     {hasMultipleStages && (
-                      <div className="flex flex-wrap gap-1 justify-end max-w-[170px]">
-                        {child.secondaryStages!.map(st => (
-                          <span key={st} className="px-2 py-0.5 rounded text-xs font-bold bg-amber-50 dark:bg-[#28131e] text-amber-950 dark:text-churchgold-300 border border-amber-300 dark:border-[#4d1d2c]">
-                            +{st}
-                          </span>
-                        ))}
+                      <div className="flex flex-wrap gap-1 justify-end max-w-[180px]">
+                        {child.secondaryStages!.map(st => {
+                          const stType = getStageTypeByName(st, stagesList);
+                          return (
+                            <span
+                              key={st}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${getStageTypeBadgeClass(stType)}`}
+                            >
+                              +{st} ({getStageTypeLabel(stType)})
+                            </span>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

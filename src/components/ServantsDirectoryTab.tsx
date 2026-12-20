@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import { Servant, ClassAssignment } from '../types';
+import { Servant, ClassAssignment, ClassAssignmentRole } from '../types';
 import { MONTHS } from '../data/mockData';
 import { 
   Search, ShieldCheck, Plus, Phone, MessageCircle, 
@@ -24,15 +24,24 @@ import {
   ParsedServantExcelRow,
   UNASSIGNED_STAGE_VALUE
 } from '../utils/excelService';
+import {
+  computePersonAttendanceStats,
+  getAttendanceBadgeClass,
+  getStageType,
+  getStageTypeByName,
+  getStageTypeBadgeClass,
+  getStageTypeLabel,
+  getAssignmentRoleLabel
+} from '../utils/stageUtils';
 
 export const ServantsDirectoryTab: React.FC<{
   onAddServant: () => void;
   onEditServant: (servant: Servant) => void;
 }> = ({ onAddServant, onEditServant }) => {
   const { 
-    servants, users, addServant, deleteServant, selectedStageScope, activeStageName,
+    servants, users, attendance, addServant, updateServant, deleteServant, selectedStageScope, activeStageName,
     role, currentUser, stagesList, addStage, resetUserTempPassword,
-    moveServantsToGeneralDock, assignServantRole 
+    moveServantsToGeneralDock
   } = useApp();
 
   const isStageLeader = role === 'amin_fasl' || role === 'mosaed_amin';
@@ -54,11 +63,9 @@ export const ServantsDirectoryTab: React.FC<{
   } | null>(null);
   const [copiedResetNotice, setCopiedResetNotice] = useState(false);
 
-  // Reallocation Modal State for Individual Servant
+  // Reallocation Modal State for Individual Servant (Structured Multi-Assignment)
   const [reassignModalServant, setReassignModalServant] = useState<Servant | null>(null);
-  const [reassignStage, setReassignStage] = useState<string>('ابتدائي (ثالثة ورابعة)');
-  const [reassignAdditionalStages, setReassignAdditionalStages] = useState<string[]>([]);
-  const [reassignRoleType, setReassignRoleType] = useState<'captain' | 'first_mate' | 'crew' | 'general_dock'>('crew');
+  const [reassignAssignments, setReassignAssignments] = useState<ClassAssignment[]>([]);
   const [reassignError, setReassignError] = useState<string | null>(null);
   const [isReassigning, setIsReassigning] = useState(false);
 
@@ -106,50 +113,40 @@ export const ServantsDirectoryTab: React.FC<{
     }
   }, [selectedStageScope, role, contextStage]);
 
-  // Execute Individual Servant Role Promotion / Reallocation
+  // Execute Individual Servant Structured Multi-Assignment Reallocation
   const handleConfirmReassign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reassignModalServant) return;
 
     setReassignError(null);
+    const cleanAssignments = reassignAssignments.filter(a => a.stageName && a.stageName !== 'عامة' && a.stageName !== 'في انتظار التعيين');
+    const seen = new Set<string>();
+    for (const a of cleanAssignments) {
+      if (seen.has(a.stageName)) {
+        setReassignError(`لا يمكن تكرار (${a.stageName}) أكثر من مرة لنفس الخادم.`);
+        return;
+      }
+      seen.add(a.stageName);
+    }
+
     setIsReassigning(true);
     try {
-      const targetStage = reassignRoleType === 'general_dock' ? 'عامة' : reassignStage;
-      const additionalAssignments: ClassAssignment[] =
-        reassignRoleType === 'general_dock'
-          ? []
-          : reassignAdditionalStages
-              .filter(st => st && st !== targetStage && st !== 'عامة')
-              .map(stName => {
-                const matched = stagesList.find(s => s.name === stName || s.id === stName);
-                return {
-                  stageId: matched?.id || stName,
-                  stageName: matched?.name || stName,
-                  role: 'khadem'
-                };
-              });
+      const primaryStage = cleanAssignments[0]?.stageName || 'في انتظار التعيين';
+      await updateServant(reassignModalServant.id, {
+        assignedStage: primaryStage,
+        assignedStages: cleanAssignments.slice(1).map(a => a.stageName),
+        assignments: cleanAssignments
+      });
 
-      await assignServantRole(
-        reassignModalServant.id,
-        targetStage,
-        reassignRoleType,
-        undefined,
-        additionalAssignments
+      setUnassignSuccessMsg(
+        cleanAssignments.length === 0
+          ? `تم تحويل "${reassignModalServant.name}" إلى (تحت التوزيع) بنجاح!`
+          : `تم تحديث تسكين الخادم "${reassignModalServant.name}" (${cleanAssignments.length} ${cleanAssignments.length === 1 ? 'مجموعة' : 'مجموعات'}) بنجاح!`
       );
-
-      const roleName = reassignRoleType === 'captain' 
-        ? 'أمين مرحلة وفصل' 
-        : reassignRoleType === 'first_mate' 
-        ? 'أمين مساعد بالمرحلة' 
-        : reassignRoleType === 'general_dock'
-        ? 'خادم عام (خدمة عامة)'
-        : 'خادم بالمرحلة';
-
-      setUnassignSuccessMsg(`تم بنجاح إسناد صفة (${roleName}) وتحديث مراحل خدمة الخادم "${reassignModalServant.name}"!`);
       setTimeout(() => setUnassignSuccessMsg(null), 6000);
       setReassignModalServant(null);
     } catch (err: any) {
-      setReassignError(err?.message || 'تعذر حفظ التسكين. يرجى مراجعة عدم تكرار أمين الفصل في المرحلة.');
+      setReassignError(err?.message || 'تعذر حفظ التسكين. يرجى مراجعة عدم تكرار أمين الفصل في نفس المرحلة.');
     } finally {
       setIsReassigning(false);
     }
@@ -642,9 +639,20 @@ export const ServantsDirectoryTab: React.FC<{
               ? scopedAssignment.role === 'mosaed_amin'
               : (servant.roleType === 'first_mate' || Boolean(servant.roleTitle && servant.roleTitle.includes('مساعد')));
             const displayRoleLabel = scopedAssignment
-              ? (scopedAssignment.role === 'amin_fasl' ? 'أمين مرحلة وفصل' : scopedAssignment.role === 'mosaed_amin' ? 'مساعد أمين مرحلة' : 'خادم بالمرحلة')
-              : (servant.roleTitle || (isCaptain ? 'أمين مرحلة' : isFirstMate ? 'أمين مساعد' : isDock ? 'خادم عام' : 'خادم فصل'));
-            const hasMultipleStages = servant.assignedStages && servant.assignedStages.length > 0;
+              ? getAssignmentRoleLabel(scopedAssignment.role)
+              : isDock
+              ? 'تحت التوزيع'
+              : (servant.roleTitle || (isCaptain ? 'أمين فصل' : isFirstMate ? 'مساعد أمين فصل' : 'خادم'));
+            const { rate: attendanceRate } = computePersonAttendanceStats(attendance, 'servant', servant.id);
+            const allAssignments: ClassAssignment[] =
+              Array.isArray(servant.assignments) && servant.assignments.length > 0
+                ? servant.assignments
+                : !isDock && servant.assignedStage
+                ? [
+                    { stageId: servant.assignedStage, stageName: servant.assignedStage, role: isCaptain ? 'amin_fasl' : isFirstMate ? 'mosaed_amin' : 'khadem' },
+                    ...(servant.assignedStages || []).map(st => ({ stageId: st, stageName: st, role: 'khadem' as ClassAssignmentRole }))
+                  ]
+                : [];
 
             return (
               <div
@@ -665,38 +673,42 @@ export const ServantsDirectoryTab: React.FC<{
                     }`}>
                       {isCaptain ? '👑' : isFirstMate ? '🤝' : isDock ? '🌐' : servant.name.charAt(0)}
                     </div>
-                    <div className="overflow-hidden">
+                    <div className="min-w-0">
                       <div className="font-black text-sm sm:text-base text-slate-950 dark:text-stone-50 truncate">
                         {servant.name}
                       </div>
-                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold truncate flex items-center gap-1.5 mt-0.5">
-                        <span>{displayRoleLabel}</span>
+                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold flex items-center flex-wrap gap-1.5 mt-0.5">
+                        <span className="truncate">{displayRoleLabel}</span>
                         {servant.birthDate && calculateExactAge(servant.birthDate) > 0 && (
                           <span className="text-[11px] text-slate-500 dark:text-stone-400 tabular-nums">
                             • {calculateExactAge(servant.birthDate)} سنة
                           </span>
                         )}
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border tabular-nums ${getAttendanceBadgeClass(attendanceRate)}`}>
+                          حضور: {attendanceRate !== null ? `${attendanceRate}%` : '—'}
+                        </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Stage & Multiple Stages Badges */}
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <span className={`px-2.5 py-1 rounded-lg border text-xs font-black ${
-                      isDock 
-                        ? 'bg-amber-100 dark:bg-[#351424] text-amber-950 dark:text-churchgold-300 border-amber-300' 
-                        : getStageBadgeClass(targetCtxStage || servant.assignedStage)
-                    }`}>
-                      {isDock ? 'خادم عام' : (targetCtxStage || servant.assignedStage)}
-                    </span>
-                    {hasMultipleStages && (
-                      <div className="flex flex-wrap gap-1 justify-end max-w-[160px]">
-                        {servant.assignedStages!.map(st => (
-                          <span key={st} className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 dark:bg-[#12281c] text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-[#1d4633]">
-                            +{st}
+                  {/* Stage & Multiple Assignments Badges */}
+                  <div className="flex flex-col items-end gap-1 shrink-0 max-w-[180px]">
+                    {allAssignments.length === 0 ? (
+                      <span className="px-2.5 py-1 rounded-lg border text-[11px] font-black bg-amber-100 dark:bg-[#351424] text-amber-950 dark:text-churchgold-300 border-amber-300">
+                        تحت التوزيع
+                      </span>
+                    ) : (
+                      allAssignments.map((a, idx) => {
+                        const stType = getStageTypeByName(a.stageName, stagesList);
+                        return (
+                          <span
+                            key={`${a.stageName}-${idx}`}
+                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold text-left ${getStageTypeBadgeClass(stType)}`}
+                          >
+                            {a.stageName} • {getAssignmentRoleLabel(a.role)}
                           </span>
-                        ))}
-                      </div>
+                        );
+                      })
                     )}
                   </div>
                 </div>
@@ -757,9 +769,27 @@ export const ServantsDirectoryTab: React.FC<{
                         onClick={() => {
                           setReassignError(null);
                           setReassignModalServant(servant);
-                          setReassignStage(servant.assignedStage === 'عامة' ? 'ابتدائي (ثالثة ورابعة)' : servant.assignedStage);
-                          setReassignRoleType(servant.roleType || (isDock ? 'general_dock' : 'crew'));
-                          setReassignAdditionalStages(servant.assignedStages || []);
+                          const initial: ClassAssignment[] =
+                            Array.isArray(servant.assignments) && servant.assignments.length > 0
+                              ? servant.assignments
+                                  .filter(a => a.stageName && a.stageName !== 'عامة' && a.stageName !== 'في انتظار التعيين')
+                                  .map(a => ({ ...a }))
+                              : [];
+                          if (initial.length === 0 && servant.assignedStage && servant.assignedStage !== 'عامة' && servant.assignedStage !== 'في انتظار التعيين') {
+                            const matched = stagesList.find(s => s.name === servant.assignedStage);
+                            initial.push({
+                              stageId: matched?.id || servant.assignedStage,
+                              stageName: servant.assignedStage,
+                              role: servant.roleType === 'captain' ? 'amin_fasl' : servant.roleType === 'first_mate' ? 'mosaed_amin' : 'khadem'
+                            });
+                            (servant.assignedStages || []).forEach(st => {
+                              if (st && st !== 'عامة' && st !== 'في انتظار التعيين' && st !== servant.assignedStage) {
+                                const m2 = stagesList.find(s => s.name === st);
+                                initial.push({ stageId: m2?.id || st, stageName: st, role: 'khadem' });
+                              }
+                            });
+                          }
+                          setReassignAssignments(initial);
                         }}
                         className="px-2 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-churchgold-600 hover:from-amber-600 hover:to-churchgold-700 text-burgundy-950 font-black text-[11px] shadow-2xs flex items-center gap-1 cursor-pointer"
                         title="تسكين الخادم أو تغيير مرحلة الخدمة"
@@ -815,174 +845,176 @@ export const ServantsDirectoryTab: React.FC<{
         )}
       </div>
 
-      {/* Individual Servant Reallocation / Promotion Modal */}
-      {reassignModalServant && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white dark:bg-[#1a0a12] rounded-3xl max-w-lg w-full shadow-2xl border border-amber-300/80 dark:border-[#4d1d2c] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="bg-gradient-to-r from-burgundy-950 via-burgundy-900 to-burgundy-950 p-4 text-white flex items-center justify-between border-b border-churchgold-400/20">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-churchgold-600 to-amber-500 flex items-center justify-center font-bold text-burgundy-950">
-                  <Crown className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-stone-100">تعديل صفة ومراحل خدمة الخادم</h3>
-                  <p className="text-[11px] text-churchgold-300">الخادم: {reassignModalServant.name}</p>
-                </div>
-              </div>
-              <button onClick={() => setReassignModalServant(null)} className="p-1 text-stone-400 hover:text-white">✕</button>
-            </div>
+      {/* Individual Servant Structured Multi-Assignment Modal */}
+      {reassignModalServant && (() => {
+        const assignableStages = stagesList.filter(s => s.name !== 'عامة' && s.name !== 'في انتظار التعيين');
+        const usedNames = new Set(reassignAssignments.map(a => a.stageName));
+        const availableStages = assignableStages.filter(s => !usedNames.has(s.name));
 
-            <form onSubmit={handleConfirmReassign} className="p-5 space-y-4 text-xs font-medium">
-              <div className="p-3 bg-amber-50/70 dark:bg-[#240c17] rounded-2xl border border-amber-200/80 dark:border-[#461928] space-y-1">
-                <span className="font-bold text-slate-900 dark:text-churchgold-300 block">✨ البيانات الحالية:</span>
-                <div className="text-[11px] text-slate-700 dark:text-stone-300">
-                  المرحلة الأساسية: <strong>{reassignModalServant.assignedStage}</strong> • الصفة: <strong>{reassignModalServant.roleTitle || 'خادم'}</strong>
-                </div>
-              </div>
-
-              {reassignError && (
-                <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded-xl flex items-center gap-2 text-xs font-bold">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>{reassignError}</span>
-                </div>
-              )}
-
-              {/* Step 1: Select Role Type */}
-              <div className="space-y-1.5">
-                <label className="block font-bold text-slate-900 dark:text-stone-100">حدد المنصب / الدور المطلوب إسناده له *</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setReassignRoleType('captain')}
-                    className={`p-3 rounded-2xl border text-right transition-all cursor-pointer ${
-                      reassignRoleType === 'captain'
-                        ? 'bg-gradient-to-r from-churchgold-600 to-amber-600 text-burgundy-950 border-amber-400 ring-2 ring-amber-400/40 font-black shadow-xs'
-                        : 'bg-stone-50 dark:bg-[#240b17] border-amber-200/60 dark:border-[#4d1d2c] text-slate-800 dark:text-stone-200'
-                    }`}
-                  >
-                    <div className="text-base mb-1">👑 أمين مرحلة وفصل</div>
-                    <div className="text-[10px] opacity-80">أمين المرحلة ومسؤول متابعة الفصول</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setReassignRoleType('first_mate')}
-                    className={`p-3 rounded-2xl border text-right transition-all cursor-pointer ${
-                      reassignRoleType === 'first_mate'
-                        ? 'bg-blue-600 text-white border-blue-400 ring-2 ring-blue-400/40 font-black shadow-xs'
-                        : 'bg-stone-50 dark:bg-[#240b17] border-amber-200/60 dark:border-[#4d1d2c] text-slate-800 dark:text-stone-200'
-                    }`}
-                  >
-                    <div className="text-base mb-1">🤝 أمين مساعد</div>
-                    <div className="text-[10px] opacity-80">مساعد أمين المرحلة والافتقاد</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setReassignRoleType('crew')}
-                    className={`p-3 rounded-2xl border text-right transition-all cursor-pointer ${
-                      reassignRoleType === 'crew'
-                        ? 'bg-burgundy-800 text-white border-burgundy-600 ring-2 ring-burgundy-500/40 font-black shadow-xs'
-                        : 'bg-stone-50 dark:bg-[#240b17] border-amber-200/60 dark:border-[#4d1d2c] text-slate-800 dark:text-stone-200'
-                    }`}
-                  >
-                    <div className="text-base mb-1">✨ خادم بالمرحلة</div>
-                    <div className="text-[10px] opacity-80">خادم أساسي مسؤول عن فصل بالمرحلة</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setReassignRoleType('general_dock')}
-                    className={`p-3 rounded-2xl border text-right transition-all cursor-pointer ${
-                      reassignRoleType === 'general_dock'
-                        ? 'bg-amber-200 dark:bg-[#3d1829] text-amber-950 dark:text-churchgold-200 border-amber-400 ring-2 ring-amber-400/40 font-black shadow-xs'
-                        : 'bg-stone-50 dark:bg-[#240b17] border-amber-200/60 dark:border-[#4d1d2c] text-slate-800 dark:text-stone-200'
-                    }`}
-                  >
-                    <div className="text-base mb-1">🌐 خادم عام</div>
-                    <div className="text-[10px] opacity-80">خدمة عامة لجميع المراحل والأنشطة</div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Step 2: Select Stage (if not general dock) */}
-              {reassignRoleType !== 'general_dock' && (
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <label className="block font-bold text-slate-900 dark:text-stone-100">حدد المرحلة الخدمية الأساسية *</label>
-                    <select
-                      value={reassignStage}
-                      onChange={(e) => setReassignStage(e.target.value)}
-                      className="w-full bg-white dark:bg-[#250d18] border border-amber-300 dark:border-[#521c32] rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-burgundy-600/30 cursor-pointer"
-                    >
-                      {stagesList.filter(s => s.name !== 'عامة').map(s => (
-                        <option key={s.id || s.name} value={s.name}>{s.name}</option>
-                      ))}
-                    </select>
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
+            <div className="bg-white dark:bg-[#1a0a12] rounded-3xl max-w-xl w-full shadow-2xl border border-amber-300/80 dark:border-[#4d1d2c] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+              <div className="bg-gradient-to-r from-burgundy-950 via-burgundy-900 to-burgundy-950 p-4 text-white flex items-center justify-between border-b border-churchgold-400/20">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-churchgold-600 to-amber-500 flex items-center justify-center font-bold text-burgundy-950">
+                    <Crown className="w-5 h-5" />
                   </div>
-
-                  {/* Multi-stage: Additional stages to serve in */}
-                  <div className="p-3 bg-emerald-50/60 dark:bg-[#12241b] rounded-2xl border border-emerald-200/80 dark:border-[#1d4633] space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="block font-bold text-slate-800 dark:text-stone-200 text-xs">
-                        مراحل إضافية يخدم بها هذا الخادم:
-                      </label>
-                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold">
-                        {reassignAdditionalStages.length} مراحل إضافية
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-stone-400">
-                      يمكن للخادم أن يخدم في أكثر من مرحلة في نفس الوقت (مثال: يخدم في الابتدائي مع حضانة أو كورال):
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {stagesList.filter(s => s.name !== reassignStage && s.name !== 'عامة').map(stg => {
-                        const isSelected = reassignAdditionalStages.includes(stg.name);
-                        return (
-                          <button
-                            key={stg.id || stg.name}
-                            type="button"
-                            onClick={() => {
-                              setReassignAdditionalStages(prev => 
-                                isSelected ? prev.filter(s => s !== stg.name) : [...prev, stg.name]
-                              );
-                            }}
-                            className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                              isSelected 
-                                ? 'bg-emerald-600 text-white shadow-xs font-black' 
-                                : 'bg-white dark:bg-[#1a0a12] text-slate-700 dark:text-stone-300 border border-emerald-200/60 dark:border-[#244b36] hover:bg-emerald-100 dark:hover:bg-[#1a3827]'
-                            }`}
-                          >
-                            {isSelected ? '✓ ' : '+ '} {stg.name}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div>
+                    <h3 className="font-extrabold text-sm text-stone-100">تسكين الخادم في الفصول والأنشطة</h3>
+                    <p className="text-[11px] text-churchgold-300">{reassignModalServant.name}</p>
                   </div>
                 </div>
-              )}
-
-              <div className="pt-3 flex items-center justify-end gap-2 border-t border-amber-100 dark:border-[#381421]">
                 <button
-                  type="button"
                   onClick={() => setReassignModalServant(null)}
-                  className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-[#250d18] text-slate-700 dark:text-stone-300 font-bold"
+                  className="p-1 text-stone-400 hover:text-white cursor-pointer"
                 >
-                  إلغاء
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={isReassigning}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black shadow-md flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>تطبيق التعديل</span>
+                  ✕
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleConfirmReassign} className="p-5 space-y-4 text-xs font-medium">
+                {reassignError && (
+                  <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded-xl flex items-center gap-2 text-xs font-bold">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>{reassignError}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-black text-slate-900 dark:text-stone-100 block">
+                      قائمة التسكينات والأدوار
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-stone-400">
+                      اختر فصلاً أو نشاطاً وحدد الدور داخل كل منها، أو احذف الكل لجعله (تحت التوزيع)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {reassignAssignments.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setReassignAssignments([])}
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-[#341121] text-amber-900 dark:text-churchgold-300 text-[11px] font-bold cursor-pointer"
+                      >
+                        تحت التوزيع
+                      </button>
+                    )}
+                    {availableStages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = availableStages[0];
+                          setReassignAssignments(prev => [
+                            ...prev,
+                            { stageId: next.id, stageName: next.name, role: 'khadem' }
+                          ]);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black flex items-center gap-1 cursor-pointer shadow-xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>+ إضافة فصل / نشاط آخر</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {reassignAssignments.length === 0 ? (
+                  <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-[#240b17] border border-dashed border-amber-300 dark:border-[#5a3a18] text-center space-y-1.5">
+                    <span className="inline-block px-3 py-0.5 rounded-full text-xs font-black bg-amber-200/80 text-amber-950 dark:bg-amber-950/60 dark:text-amber-300">
+                      تحت التوزيع
+                    </span>
+                    <p className="text-[11px] text-slate-600 dark:text-stone-400">
+                      لن يكون الخادم مسكّناً في أي فصل أو نشاط عند الحفظ.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    {reassignAssignments.map((row, idx) => {
+                      const otherUsed = new Set(reassignAssignments.filter((_, i) => i !== idx).map(a => a.stageName));
+                      const options = assignableStages.filter(s => s.name === row.stageName || !otherUsed.has(s.name));
+                      const stType = getStageTypeByName(row.stageName, stagesList);
+                      return (
+                        <div
+                          key={`${row.stageName}-${idx}`}
+                          className="p-2.5 rounded-xl bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] flex flex-col sm:flex-row sm:items-center gap-2"
+                        >
+                          <div className="flex-1 flex items-center gap-2">
+                            <select
+                              value={row.stageName}
+                              onChange={(e) => {
+                                const chosen = stagesList.find(s => s.name === e.target.value);
+                                setReassignAssignments(prev =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? { ...item, stageId: chosen?.id || e.target.value, stageName: chosen?.name || e.target.value }
+                                      : item
+                                  )
+                                );
+                              }}
+                              className="flex-1 bg-white dark:bg-[#1a0a12] border border-stone-300 dark:border-[#4d1d2c] rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-stone-100 focus:outline-none cursor-pointer"
+                            >
+                              {options.map(s => (
+                                <option key={s.id || s.name} value={s.name}>
+                                  {s.name} ({getStageTypeLabel(getStageType(s))})
+                                </option>
+                              ))}
+                            </select>
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border shrink-0 ${getStageTypeBadgeClass(stType)}`}>
+                              {getStageTypeLabel(stType)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={row.role}
+                              onChange={(e) => {
+                                const nextRole = e.target.value as ClassAssignmentRole;
+                                setReassignAssignments(prev =>
+                                  prev.map((item, i) => (i === idx ? { ...item, role: nextRole } : item))
+                                );
+                              }}
+                              className="flex-1 sm:w-36 bg-white dark:bg-[#1a0a12] border border-stone-300 dark:border-[#4d1d2c] rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-stone-100 focus:outline-none cursor-pointer"
+                            >
+                              <option value="khadem">خادم</option>
+                              <option value="mosaed_amin">مساعد أمين فصل</option>
+                              <option value="amin_fasl">أمين فصل</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => setReassignAssignments(prev => prev.filter((_, i) => i !== idx))}
+                              className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer shrink-0"
+                              title="حذف التسكين"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="pt-3 flex items-center justify-end gap-2 border-t border-amber-100 dark:border-[#381421]">
+                  <button
+                    type="button"
+                    onClick={() => setReassignModalServant(null)}
+                    className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-[#250d18] text-slate-700 dark:text-stone-300 font-bold cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isReassigning}
+                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{isReassigning ? 'جاري الحفظ...' : 'حفظ التسكين'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Bulk Reset Modal */}
       {showBulkResetModal && (

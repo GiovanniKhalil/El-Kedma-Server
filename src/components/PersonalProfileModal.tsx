@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
-  X, User, Phone, Briefcase, MapPin, Calendar, 
-  Lock, Check, AlertCircle, ShieldCheck, KeyRound, Sparkles, Anchor, Camera, Trash2
+  X, User, Phone, Briefcase, Calendar, HeartHandshake,
+  Lock, Check, AlertCircle, ShieldCheck, KeyRound, Camera, Trash2
 } from 'lucide-react';
-import { AREAS } from '../data/mockData';
 import { compressAvatarImage, isSafeImageUrl } from '../utils/imageHelper';
 import { validateUsername } from '../utils/cryptoUtils';
+import { calculateExactAge } from '../utils/ageUtils';
 
 interface PersonalProfileModalProps {
   isOpen: boolean;
@@ -23,6 +23,8 @@ export const PersonalProfileModal: React.FC<PersonalProfileModalProps> = ({ isOp
   const [username, setUsername] = useState(currentUser?.username || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
   const [birthDate, setBirthDate] = useState(currentUser?.birthDate || '1995-01-01');
+  const [confessionFather, setConfessionFather] = useState(currentUser?.confessionFather || '');
+  const [job, setJob] = useState(currentUser?.job || '');
   const [notes, setNotes] = useState(currentUser?.notes || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
 
@@ -40,6 +42,8 @@ export const PersonalProfileModal: React.FC<PersonalProfileModalProps> = ({ isOp
       setUsername(currentUser.username || '');
       setPhone(currentUser.phone || '');
       setBirthDate(currentUser.birthDate || '1995-01-01');
+      setConfessionFather(currentUser.confessionFather || '');
+      setJob(currentUser.job || '');
       setNotes(currentUser.notes || '');
       setAvatarUrl(currentUser.avatarUrl || '');
       setErrorMsg(null);
@@ -87,6 +91,8 @@ export const PersonalProfileModal: React.FC<PersonalProfileModalProps> = ({ isOp
         username: cleanUsername,
         phone: phone.trim(),
         birthDate,
+        confessionFather: confessionFather.trim(),
+        job: job.trim(),
         notes: notes.trim(),
         avatarUrl: avatarUrl || ''
       });
@@ -316,9 +322,16 @@ export const PersonalProfileModal: React.FC<PersonalProfileModalProps> = ({ isOp
               </div>
 
               <div>
-                <label className="block text-xs sm:text-sm font-black text-slate-950 dark:text-stone-100 mb-1.5">
-                  تاريخ الميلاد
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs sm:text-sm font-black text-slate-950 dark:text-stone-100">
+                    تاريخ الميلاد
+                  </label>
+                  {birthDate && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-[#341121] text-amber-900 dark:text-churchgold-300 tabular-nums">
+                      السن: {calculateExactAge(birthDate, 0)} سنة
+                    </span>
+                  )}
+                </div>
                 <div className="relative">
                   <input
                     type="date"
@@ -327,6 +340,40 @@ export const PersonalProfileModal: React.FC<PersonalProfileModalProps> = ({ isOp
                     className="w-full bg-white dark:bg-[#200b14] border-2 border-stone-300 dark:border-[#521c32] focus:border-burgundy-700 dark:focus:border-churchgold-400 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-black text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-burgundy-600/20 transition-all cursor-pointer font-mono"
                   />
                   <Calendar className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400 absolute left-3.5 top-3" />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs sm:text-sm font-black text-slate-950 dark:text-stone-100 mb-1.5">
+                  أب الاعتراف (اختياري)
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={confessionFather}
+                    onChange={(e) => setConfessionFather(e.target.value)}
+                    placeholder="مثال: أبونا يوحنا..."
+                    className="w-full bg-white dark:bg-[#200b14] border-2 border-stone-300 dark:border-[#521c32] focus:border-burgundy-700 dark:focus:border-churchgold-400 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-black text-slate-950 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-burgundy-600/20 transition-all"
+                  />
+                  <HeartHandshake className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400 absolute left-3.5 top-3" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs sm:text-sm font-black text-slate-950 dark:text-stone-100 mb-1.5">
+                  الوظيفة / العمل (اختياري)
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={job}
+                    onChange={(e) => setJob(e.target.value)}
+                    placeholder="مثال: مهندس، طالب جامعي..."
+                    className="w-full bg-white dark:bg-[#200b14] border-2 border-stone-300 dark:border-[#521c32] focus:border-burgundy-700 dark:focus:border-churchgold-400 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-black text-slate-950 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-burgundy-600/20 transition-all"
+                  />
+                  <Briefcase className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400 absolute left-3.5 top-3" />
                 </div>
               </div>
             </div>

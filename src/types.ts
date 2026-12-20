@@ -28,9 +28,12 @@ export interface AssistantSupervisor {
   phone?: string;
 }
 
+export type StageType = 'class' | 'activity';
+
 export interface StageItem {
   id: string;
   name: string;
+  type?: StageType;
   description?: string;
   supervisorName?: string;
   supervisorPhone?: string;
@@ -67,6 +70,7 @@ export interface AppUser {
   password?: string;
   passwordHash?: string;
   job?: string;
+  confessionFather?: string;
   area?: string;
   birthDate?: string;
   notes?: string;
@@ -143,6 +147,7 @@ export interface Child {
   parent2Phone?: string;
   parent2Job?: string;
   address?: string;
+  confessionFather?: string;
   notes?: string;
   gender: 'boy' | 'girl';
   createdAt: string;
@@ -157,6 +162,7 @@ export interface Servant {
   area?: string;
   phone: string;
   job?: string;
+  confessionFather?: string;
   birthDate: string;
   birthMonth: number;
   roleTitle?: string;
@@ -178,6 +184,7 @@ export interface Supervisor {
   area?: string;
   phone: string;
   job?: string;
+  confessionFather?: string;
   birthDate?: string;
   birthMonth?: number;
   email?: string;

@@ -11,6 +11,12 @@ import { getStageBadgeClass } from '../utils/themeColors';
 import { validateUsername, verifyPassword, generateRandomTempPassword } from '../utils/cryptoUtils';
 import { getWhatsAppHref } from '../utils/phoneHelper';
 import { testFirestoreLiveSync } from '../services/firestoreService';
+import {
+  getStageType,
+  getStageTypeByName,
+  getStageTypeBadgeClass,
+  getStageTypeLabel
+} from '../utils/stageUtils';
 
 interface UserManagementModalProps {
   isOpen: boolean;
@@ -67,6 +73,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     assignedStage: Stage;
     assignments: ClassAssignment[];
     phone: string;
+    confessionFather: string;
+    job: string;
     password: string;
     isAdminAssistant: boolean;
     canAssignMakhdomeen: boolean;
@@ -77,6 +85,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     assignedStage: 'عامة',
     assignments: [],
     phone: '',
+    confessionFather: '',
+    job: '',
     password: '',
     isAdminAssistant: false,
     canAssignMakhdomeen: true
@@ -91,6 +101,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     assignedStage: Stage;
     assignments: ClassAssignment[];
     phone: string;
+    confessionFather: string;
+    job: string;
     isAdminAssistant: boolean;
     canAssignMakhdomeen: boolean;
   }>({
@@ -101,6 +113,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     assignedStage: defaultStage,
     assignments: [{ stageId: defaultStageId, stageName: defaultStage, role: 'khadem' }],
     phone: '',
+    confessionFather: '',
+    job: '',
     isAdminAssistant: false,
     canAssignMakhdomeen: true
   });
@@ -219,6 +233,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
       assignedStage: (u.assignedStage || 'عامة') as Stage,
       assignments: initialAssignments,
       phone: u.phone || '',
+      confessionFather: u.confessionFather || '',
+      job: u.job || '',
       password: '',
       isAdminAssistant: Boolean(u.isAdminAssistant),
       canAssignMakhdomeen: u.canAssignMakhdomeen !== undefined ? Boolean(u.canAssignMakhdomeen) : true
@@ -327,6 +343,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
       assignedStages: cleanAssignments.slice(1).map(a => a.stageName),
       assignments: cleanAssignments,
       phone: editFormData.phone.trim(),
+      confessionFather: editFormData.confessionFather.trim(),
+      job: editFormData.job.trim(),
       isAdminAssistant: editingUser.role === 'amin_khedma_am' ? false : editFormData.isAdminAssistant,
       canAssignMakhdomeen:
         editingUser.role === 'amin_khedma_am'
@@ -421,6 +439,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
         assignedStages: cleanAssignments.slice(1).map(a => a.stageName),
         assignments: cleanAssignments,
         phone: cleanPhone,
+        confessionFather: formData.confessionFather.trim(),
+        job: formData.job.trim(),
         isAdminAssistant: formData.isAdminAssistant,
         canAssignMakhdomeen: formData.isAdminAssistant ? formData.canAssignMakhdomeen : true
       });
@@ -450,6 +470,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
         assignedStage: defaultStage,
         assignments: [{ stageId: defaultStageId, stageName: defaultStage, role: 'khadem' }],
         phone: '',
+        confessionFather: '',
+        job: '',
         isAdminAssistant: false,
         canAssignMakhdomeen: true
       });
@@ -562,18 +584,19 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     onChange: (next: ClassAssignment[]) => void,
     defaultRowRole: Role
   ) => {
+    const assignableList = stagesList.filter(s => s.name !== 'عامة' && s.name !== 'في انتظار التعيين');
     const usedStageNames = new Set(assignments.map(a => a.stageName));
-    const availableToAdd = stagesList.filter(s => !usedStageNames.has(s.name));
+    const availableToAdd = assignableList.filter(s => !usedStageNames.has(s.name));
 
     return (
       <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-[#220a15] border border-amber-200/80 dark:border-[#4d1d2c] space-y-2.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <span className="font-black text-slate-900 dark:text-stone-100 text-xs block">
-              تسكين الفصول والرتب داخل الشجرة (Multi-Class Assignments)
+              تسكين الفصول والأنشطة والأدوار
             </span>
             <span className="text-[10px] text-slate-500 dark:text-stone-400">
-              يمكن تكليف الخادم في أكثر من فصل برتبة مستقلة لكل فصل (بحد أقصى أمين فصل واحد لكل مرحلة)
+              يمكن تسكين الخادم في فصل و/أو نشاط أو أكثر بدور مستقل لكل منها (أو تركها فارغة: تحت التوزيع)
             </span>
           </div>
           {availableToAdd.length > 0 && (
@@ -593,14 +616,19 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
               className="px-2.5 py-1.5 rounded-xl bg-burgundy-800 hover:bg-burgundy-900 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
             >
               <Plus className="w-3.5 h-3.5 text-churchgold-300" />
-              <span>إضافة فصل آخر</span>
+              <span>+ إضافة فصل / نشاط آخر</span>
             </button>
           )}
         </div>
 
         {assignments.length === 0 ? (
-          <div className="p-3 rounded-xl bg-white dark:bg-[#1a0812] border border-dashed border-amber-300 dark:border-[#4d1d2c] text-center text-[11px] text-slate-500 dark:text-stone-400">
-            لم يتم إسناد فصول بعد. اضغط "إضافة فصل آخر" لتحديد مرحلة ورتبة الخدمة.
+          <div className="p-3 rounded-xl bg-white dark:bg-[#1a0812] border border-dashed border-amber-300 dark:border-[#4d1d2c] text-center space-y-1">
+            <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 text-[10px] font-black">
+              تحت التوزيع
+            </span>
+            <div className="text-[11px] text-slate-500 dark:text-stone-400">
+              لم يتم إسناد فصول أو أنشطة بعد. اضغط «+ إضافة فصل / نشاط آخر» للتسكين.
+            </div>
           </div>
         ) : (
           <div className="space-y-2">
@@ -608,16 +636,17 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
               const otherUsed = new Set(
                 assignments.filter((_, i) => i !== idx).map(a => a.stageName)
               );
-              const rowOptions = stagesList.filter(
+              const rowOptions = assignableList.filter(
                 s => s.name === row.stageName || !otherUsed.has(s.name)
               );
+              const stType = getStageTypeByName(row.stageName, stagesList);
 
               return (
                 <div
                   key={`${row.stageName}-${idx}`}
                   className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-[#1a0812] p-2.5 rounded-xl border border-amber-200/70 dark:border-[#3e1423]"
                 >
-                  <div className="sm:col-span-6">
+                  <div className="sm:col-span-6 flex items-center gap-1.5">
                     <select
                       value={row.stageName}
                       onChange={(e) => {
@@ -633,14 +662,17 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                         );
                         onChange(next);
                       }}
-                      className="w-full bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 dark:text-stone-100 focus:outline-none"
+                      className="flex-1 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 dark:text-stone-100 focus:outline-none"
                     >
                       {rowOptions.map(s => (
                         <option key={s.id || s.name} value={s.name}>
-                          {s.name}
+                          {s.name} ({getStageTypeLabel(getStageType(s))})
                         </option>
                       ))}
                     </select>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-black border shrink-0 ${getStageTypeBadgeClass(stType)}`}>
+                      {getStageTypeLabel(stType)}
+                    </span>
                   </div>
 
                   <div className="sm:col-span-5">
@@ -655,9 +687,9 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                       }}
                       className="w-full bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 dark:text-stone-100 focus:outline-none"
                     >
-                      <option value="khadem">خادم فصل</option>
-                      <option value="mosaed_amin">مساعد أمين مرحلة</option>
-                      <option value="amin_fasl">أمين مرحلة / فصل</option>
+                      <option value="khadem">خادم</option>
+                      <option value="mosaed_amin">مساعد أمين فصل</option>
+                      <option value="amin_fasl">أمين فصل</option>
                     </select>
                   </div>
 
@@ -666,7 +698,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                       type="button"
                       onClick={() => onChange(assignments.filter((_, i) => i !== idx))}
                       className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                      title="إزالة الفصل"
+                      title="إزالة التسكين"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1012,14 +1044,20 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                             <span>الصفة: {ROLE_ARABIC_MAP[u.role] || 'خادم'}</span>
                             <span>•</span>
                             {u.assignments && u.assignments.length > 0 ? (
-                              u.assignments.map((a, idx) => (
-                                <span key={`${a.stageName}-${idx}`} className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${getStageBadgeClass(a.stageName)}`}>
-                                  {a.stageName} ({ROLE_ARABIC_MAP[a.role] || 'خادم'})
-                                </span>
-                              ))
+                              u.assignments.map((a, idx) => {
+                                const stType = getStageTypeByName(a.stageName, stagesList);
+                                return (
+                                  <span
+                                    key={`${a.stageName}-${idx}`}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${getStageTypeBadgeClass(stType)}`}
+                                  >
+                                    {a.stageName} ({getStageTypeLabel(stType)} • {ROLE_ARABIC_MAP[a.role] || 'خادم'})
+                                  </span>
+                                );
+                              })
                             ) : (
                               <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${getStageBadgeClass(u.assignedStage)}`}>
-                                {u.assignedStage}
+                                {u.assignedStage === 'في انتظار التعيين' ? 'تحت التوزيع' : u.assignedStage}
                               </span>
                             )}
                             {u.phone && <span>• 📞 {u.phone}</span>}
@@ -1266,6 +1304,29 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1 text-slate-800 dark:text-stone-200">أب الاعتراف (اختياري)</label>
+                  <input
+                    type="text"
+                    value={editFormData.confessionFather}
+                    onChange={(e) => setEditFormData({ ...editFormData, confessionFather: e.target.value })}
+                    placeholder="مثال: أبونا يوحنا..."
+                    className="w-full bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 text-slate-900 dark:text-stone-100 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1 text-slate-800 dark:text-stone-200">الوظيفة / العمل (اختياري)</label>
+                  <input
+                    type="text"
+                    value={editFormData.job}
+                    onChange={(e) => setEditFormData({ ...editFormData, job: e.target.value })}
+                    placeholder="مثال: مهندس، طبيب، طالب..."
+                    className="w-full bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 text-slate-900 dark:text-stone-100 focus:outline-none"
+                  />
+                </div>
+              </div>
+
               {editingUser.role !== 'amin_khedma_am' && editFormData.role !== 'general_dock' && (
                 renderAssignmentsEditor(
                   editFormData.assignments,
@@ -1417,6 +1478,29 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                     placeholder="012XXXXXXXX"
                     className="w-full bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 text-slate-900 dark:text-stone-100 focus:outline-none"
                     dir="ltr"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1 text-slate-800 dark:text-stone-200">أب الاعتراف (اختياري)</label>
+                  <input
+                    type="text"
+                    value={formData.confessionFather}
+                    onChange={(e) => setFormData({ ...formData, confessionFather: e.target.value })}
+                    placeholder="مثال: أبونا يوحنا..."
+                    className="w-full bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 text-slate-900 dark:text-stone-100 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1 text-slate-800 dark:text-stone-200">الوظيفة / العمل (اختياري)</label>
+                  <input
+                    type="text"
+                    value={formData.job}
+                    onChange={(e) => setFormData({ ...formData, job: e.target.value })}
+                    placeholder="مثال: مهندس، طبيب، طالب..."
+                    className="w-full bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 text-slate-900 dark:text-stone-100 focus:outline-none"
                   />
                 </div>
               </div>

@@ -46,6 +46,7 @@ export interface FirestoreUser {
   isTempPassword?: boolean;
   avatarUrl?: string;
   job?: string;
+  confessionFather?: string;
   area?: string;
   birthDate?: string;
   notes?: string;
@@ -77,6 +78,7 @@ export interface FirestoreMakhdoom {
   gender?: 'boy' | 'girl';
   area?: string;
   address?: string;
+  confessionFather?: string;
   notes?: string;
   phone: string;
   parentPhone: string;
@@ -146,6 +148,7 @@ export interface FirestoreSeasonalEvent {
 export interface FirestoreStage {
   id: string;
   name: string;
+  type?: 'class' | 'activity';
   description?: string;
   supervisorName?: string;
   supervisorPhone?: string;
