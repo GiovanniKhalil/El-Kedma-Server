@@ -174,12 +174,12 @@ export const HomeTab: React.FC<{
             className="w-13 h-13 rounded-2xl object-cover ring-2 ring-churchgold-400 shadow-md shrink-0" 
             referrerPolicy="no-referrer"
           />
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-stone-100">
+          <div className="min-w-0">
+            <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-stone-100 leading-snug">
                 مرحباً بك، {currentUser?.name || 'أ/ الخادم'} 👋
               </h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-churchgold-500/20 border border-churchgold-400/30 text-churchgold-700 dark:text-churchgold-300 text-[11px] font-black">
+              <span className="inline-flex items-center whitespace-nowrap px-3 py-1 rounded-full bg-churchgold-500/20 border border-churchgold-400/30 text-churchgold-700 dark:text-churchgold-300 text-xs font-black shrink-0">
                 {currentUser?.role === 'amin_khedma_am'
                   ? 'أمين الخدمة العام'
                   : currentUser?.isAdminAssistant
@@ -193,7 +193,7 @@ export const HomeTab: React.FC<{
                           : 'خادم بالمرحلة'}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-stone-400 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-stone-400 mt-1">
               كنيسة ماريوحنا بالمعراج • التربية الكنسية ومدارس الأحد
             </p>
           </div>
@@ -244,21 +244,21 @@ export const HomeTab: React.FC<{
         
         {/* Quick Bento Stats (Col-8) */}
         <div className="md:col-span-8 bg-white dark:bg-[#1a0a12] rounded-3xl border border-amber-200/80 dark:border-[#3e1423] p-6 shadow-sm flex flex-col justify-between transition-colors duration-200">
-          <div className="flex items-center justify-between mb-4 pb-3 border-b border-amber-100/60 dark:border-[#33111d]">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-amber-100/60 dark:border-[#33111d]">
+            <div className="min-w-0">
               <h3 className="font-black text-slate-900 dark:text-stone-100 text-sm flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-churchgold-500" />
+                <Sparkles className="w-4 h-4 text-churchgold-500 shrink-0" />
                 <span>إحصائيات {currentStage === 'all' ? 'كافة مراحل وخدمات الكنيسة' : currentStage}</span>
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-stone-400">بيانات المخدومين والخدام ونسب الحضور</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {(role === 'amin_khedma_am' || currentUser?.isAdminAssistant || currentUser?.canManageSupervisors) && onOpenUserManagement && (
                 <button
                   onClick={onOpenUserManagement}
-                  className="px-3 py-1.5 bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors border border-churchgold-400/30 cursor-pointer"
+                  className="px-3 py-1.5 bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors border border-churchgold-400/30 cursor-pointer shrink-0"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 text-churchgold-300" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-churchgold-300 shrink-0" />
                   <span>إدارة حسابات الخدام</span>
                 </button>
               )}

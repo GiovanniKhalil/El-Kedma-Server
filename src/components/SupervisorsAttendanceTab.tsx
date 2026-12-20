@@ -164,7 +164,7 @@ export const SupervisorsAttendanceTab: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full max-w-full overflow-x-hidden">
       
       {/* Top Attendance Mode Switcher */}
       <div className="bg-white/80 dark:bg-[#1a0a12]/80 backdrop-blur-md p-2 rounded-2xl border border-amber-200/80 dark:border-[#3e1423] shadow-xs flex flex-wrap items-center justify-between gap-2 no-print">
@@ -310,29 +310,32 @@ export const SupervisorsAttendanceTab: React.FC = () => {
         )}
 
         {/* Second Line: Compact Activity Segmented Pills (Saves ~100px of vertical space) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          <span className="text-[11px] font-bold text-slate-500 dark:text-stone-400 shrink-0 hidden md:inline ml-1">
-            النشاط:
-          </span>
-          <div className="flex items-center gap-1.5 p-1 bg-stone-100 dark:bg-[#230c17] rounded-xl border border-amber-200/60 dark:border-[#381321] w-full sm:w-auto">
-            {eventPills.map(pill => {
-              const Icon = pill.icon;
-              const isActive = selectedEventType === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  onClick={() => setSelectedEventType(pill.id)}
-                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-gradient-to-r from-burgundy-800 to-burgundy-900 text-white shadow-xs border border-churchgold-500/40'
-                      : 'text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-stone-100 hover:bg-white/60 dark:hover:bg-[#2d111e]'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-churchgold-300' : 'text-slate-500 dark:text-stone-400'}`} />
-                  <span className="whitespace-nowrap">{pill.label}</span>
-                </button>
-              );
-            })}
+        <div className="w-full min-w-0 max-w-full overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-stone-400 shrink-0 hidden md:inline ml-1">
+              النشاط:
+            </span>
+            <div className="flex items-center gap-1.5 p-1 bg-stone-100 dark:bg-[#230c17] rounded-xl border border-amber-200/60 dark:border-[#381321] w-max min-w-full sm:w-auto sm:min-w-0">
+              {eventPills.map(pill => {
+                const Icon = pill.icon;
+                const isActive = selectedEventType === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    onClick={() => setSelectedEventType(pill.id)}
+                    className={`shrink-0 whitespace-nowrap flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-burgundy-800 to-burgundy-900 text-white shadow-xs border border-churchgold-500/40'
+                        : 'text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-stone-100 hover:bg-white/60 dark:hover:bg-[#2d111e]'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-churchgold-300' : 'text-slate-500 dark:text-stone-400'}`} />
+                    <span className="sm:hidden whitespace-nowrap">{pill.shortLabel}</span>
+                    <span className="hidden sm:inline whitespace-nowrap">{pill.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -343,17 +346,18 @@ export const SupervisorsAttendanceTab: React.FC = () => {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-2 border-t border-amber-100/70 dark:border-[#341121]">
           
           {/* Distinct Role Separation Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center">
             <button
               onClick={() => setActiveRoleView('supervisors')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black text-center whitespace-nowrap transition-all cursor-pointer ${
                 activeRoleView === 'supervisors'
                   ? 'bg-amber-500 text-burgundy-950 ring-2 ring-amber-400/40 shadow-xs'
                   : 'bg-stone-50 dark:bg-[#240b17] text-slate-700 dark:text-stone-300 border border-amber-200/80 dark:border-[#4d1d2c] hover:bg-amber-50/50'
               }`}
             >
-              <span>👑 أمناء الفصول</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+              <span className="sm:hidden">أمناء الفصول</span>
+              <span className="hidden sm:inline">👑 أمناء الفصول</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
                 activeRoleView === 'supervisors' ? 'bg-burgundy-950 text-amber-300' : 'bg-amber-100 dark:bg-[#341121] text-amber-900 dark:text-churchgold-300'
               }`}>
                 {headSupervisors.length}
@@ -362,14 +366,15 @@ export const SupervisorsAttendanceTab: React.FC = () => {
 
             <button
               onClick={() => setActiveRoleView('assistants')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black text-center whitespace-nowrap transition-all cursor-pointer ${
                 activeRoleView === 'assistants'
                   ? 'bg-blue-600 text-white ring-2 ring-blue-400/40 shadow-xs'
                   : 'bg-stone-50 dark:bg-[#240b17] text-slate-700 dark:text-stone-300 border border-amber-200/80 dark:border-[#4d1d2c] hover:bg-blue-50/50'
               }`}
             >
-              <span>🤝 مساعدين الأمناء</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+              <span className="sm:hidden">المساعدين</span>
+              <span className="hidden sm:inline">🤝 مساعدين الأمناء</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
                 activeRoleView === 'assistants' ? 'bg-white text-blue-800' : 'bg-blue-100 dark:bg-[#1a2538] text-blue-900 dark:text-blue-300'
               }`}>
                 {assistantSupervisors.length}
@@ -378,52 +383,53 @@ export const SupervisorsAttendanceTab: React.FC = () => {
 
             <button
               onClick={() => setActiveRoleView('all')}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold text-center whitespace-nowrap transition-all cursor-pointer ${
                 activeRoleView === 'all'
                   ? 'bg-churchgold-600 text-burgundy-950 font-black shadow-xs'
                   : 'bg-stone-50 dark:bg-[#240b17] text-slate-700 dark:text-stone-300 border border-amber-200/80 dark:border-[#4d1d2c] hover:bg-stone-100'
               }`}
             >
-              <span>الكل معاً</span>
-              <span className="text-[10px] opacity-75">({visibleSupervisors.length})</span>
+              <span className="sm:hidden">الكل</span>
+              <span className="hidden sm:inline">الكل معاً</span>
+              <span className="text-[10px] opacity-75 shrink-0">({visibleSupervisors.length})</span>
             </button>
           </div>
 
-          {/* Search Input & Stage Scope Filter (Side by side) */}
-          <div className="flex items-center gap-2">
+          {/* Search Input & Stage Scope Filter (Stacked vertically on mobile) */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full md:w-auto min-w-0">
+            {/* Quick Search */}
+            <div className="relative w-full sm:w-56 min-w-0 sm:order-2">
+              <Search className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ابحث بالاسم أو الهاتف..."
+                className="w-full pl-7 pr-8 py-2 sm:py-1.5 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl text-xs font-semibold text-slate-800 dark:text-stone-100 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
             {/* Stage Filter */}
-            <div className="flex items-center gap-1 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-2 py-1 text-xs shrink-0">
-              <Filter className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400" />
+            <div className="flex items-center gap-1.5 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-2.5 py-2 sm:py-1.5 text-xs w-full sm:w-auto min-w-0 max-w-full overflow-hidden sm:order-1">
+              <Filter className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
               <select
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value)}
-                className="bg-transparent font-bold text-slate-800 dark:text-stone-200 focus:outline-none cursor-pointer text-xs"
+                className="bg-transparent font-bold text-slate-800 dark:text-stone-200 focus:outline-none cursor-pointer text-xs w-full min-w-0 max-w-full"
               >
                 <option value="all">كل المراحل</option>
                 {stagesList.map(st => (
                   <option key={st.id || st.name} value={st.name}>{st.name}</option>
                 ))}
               </select>
-            </div>
-
-            {/* Quick Search */}
-            <div className="relative flex-1 sm:w-56">
-              <Search className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="بحث بالاسم أو الهاتف..."
-                className="w-full pl-6 pr-8 py-1 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl text-xs font-semibold text-slate-800 dark:text-stone-100 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 hover:text-slate-600"
-                >
-                  ✕
-                </button>
-              )}
             </div>
           </div>
 
@@ -537,11 +543,11 @@ export const SupervisorsAttendanceTab: React.FC = () => {
             </div>
 
             {/* Quick Bulk Actions */}
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => handleBulkAction('present')}
-                className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black transition-all shadow-xs cursor-pointer"
                 title="تسجيل جميع القيادات المعروضة حاضرين"
               >
                 <Check className="w-3.5 h-3.5 shrink-0" />
@@ -551,7 +557,7 @@ export const SupervisorsAttendanceTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleBulkAction('absent')}
-                className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 text-xs font-black transition-all cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 font-black transition-all cursor-pointer"
                 title="تسجيل جميع القيادات المعروضة غائبين"
               >
                 <X className="w-3.5 h-3.5 shrink-0" />

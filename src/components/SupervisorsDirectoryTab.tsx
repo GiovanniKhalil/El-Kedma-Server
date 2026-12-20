@@ -89,10 +89,10 @@ export const SupervisorsDirectoryTab: React.FC<{
           </div>
 
           {/* Unified Action Buttons Order: Add | Export Excel | Print PDF */}
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:flex sm:flex-wrap sm:items-center shrink-0">
             <button
               onClick={onAddSupervisor}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40 whitespace-nowrap"
+              className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>إضافة قيادي جديد</span>
@@ -100,7 +100,7 @@ export const SupervisorsDirectoryTab: React.FC<{
 
             <button
               onClick={exportToExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
               title="تصدير كشف القيادات إلى ملف Excel"
             >
               <Download className="w-3.5 h-3.5 text-churchgold-600 shrink-0" />
@@ -109,7 +109,7 @@ export const SupervisorsDirectoryTab: React.FC<{
 
             <button
               onClick={() => setShowPrintModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
               title="طباعة أو تصدير كشف القيادات كـ PDF"
             >
               <Printer className="w-3.5 h-3.5 text-churchgold-600 shrink-0" />
@@ -122,17 +122,18 @@ export const SupervisorsDirectoryTab: React.FC<{
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           
           {/* Distinct Role Separation Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center">
             <button
               onClick={() => setRoleFilter('supervisor')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black text-center whitespace-nowrap transition-all cursor-pointer ${
                 roleFilter === 'supervisor'
                   ? 'bg-amber-500 text-burgundy-950 ring-2 ring-amber-400/40 shadow-xs'
                   : 'bg-stone-50 dark:bg-[#240b17] text-slate-700 dark:text-stone-300 border border-amber-200/80 dark:border-[#4d1d2c] hover:bg-amber-50/50'
               }`}
             >
-              <span>👑 أمناء الفصول</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+              <span className="sm:hidden">أمناء الفصول</span>
+              <span className="hidden sm:inline">👑 أمناء الفصول</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
                 roleFilter === 'supervisor' ? 'bg-burgundy-950 text-amber-300' : 'bg-amber-100 dark:bg-[#341121] text-amber-900 dark:text-churchgold-300'
               }`}>
                 {totalSupervisorsCount}
@@ -141,14 +142,15 @@ export const SupervisorsDirectoryTab: React.FC<{
 
             <button
               onClick={() => setRoleFilter('assistant')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black text-center whitespace-nowrap transition-all cursor-pointer ${
                 roleFilter === 'assistant'
                   ? 'bg-blue-600 text-white ring-2 ring-blue-400/40 shadow-xs'
                   : 'bg-stone-50 dark:bg-[#240b17] text-slate-700 dark:text-stone-300 border border-amber-200/80 dark:border-[#4d1d2c] hover:bg-blue-50/50'
               }`}
             >
-              <span>🤝 مساعدين الأمناء</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+              <span className="sm:hidden">المساعدين</span>
+              <span className="hidden sm:inline">🤝 مساعدين الأمناء</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
                 roleFilter === 'assistant' ? 'bg-white text-blue-800' : 'bg-blue-100 dark:bg-[#1a2538] text-blue-900 dark:text-blue-300'
               }`}>
                 {totalAssistantsCount}
@@ -157,50 +159,51 @@ export const SupervisorsDirectoryTab: React.FC<{
 
             <button
               onClick={() => setRoleFilter('all')}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold text-center whitespace-nowrap transition-all cursor-pointer ${
                 roleFilter === 'all'
                   ? 'bg-churchgold-600 text-burgundy-950 font-black shadow-xs'
                   : 'bg-stone-50 dark:bg-[#240b17] text-slate-700 dark:text-stone-300 border border-amber-200/80 dark:border-[#4d1d2c] hover:bg-stone-100'
               }`}
             >
-              <span>عرض الكل</span>
-              <span className="text-[10px] opacity-75">({visibleSupervisors.length})</span>
+              <span className="sm:hidden">الكل</span>
+              <span className="hidden sm:inline">عرض الكل</span>
+              <span className="text-[10px] opacity-75 shrink-0">({visibleSupervisors.length})</span>
             </button>
           </div>
 
-          {/* Stage Dropdown & Search Input */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-2 py-1 text-xs shrink-0">
-              <Filter className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400" />
+          {/* Search Input (full-width above stage dropdown on mobile) & Stage Dropdown */}
+          <div className="flex flex-col sm:flex-row-reverse sm:items-center gap-2 w-full md:w-auto min-w-0">
+            <div className="relative w-full sm:w-56 min-w-0">
+              <Search className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ابحث بالاسم أو الهاتف..."
+                className="w-full pl-7 pr-8 py-2 sm:py-1.5 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl text-xs font-semibold text-slate-800 dark:text-stone-100 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-2.5 py-2 sm:py-1.5 text-xs w-full sm:w-auto min-w-0 max-w-full overflow-hidden">
+              <Filter className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
               <select
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value)}
-                className="bg-transparent font-bold text-slate-800 dark:text-stone-200 focus:outline-none cursor-pointer text-xs"
+                className="bg-transparent font-bold text-slate-800 dark:text-stone-200 focus:outline-none cursor-pointer text-xs w-full min-w-0 max-w-full"
               >
                 <option value="all">جميع المراحل المسئولين عنها</option>
                 {stagesList.map(s => (
                   <option key={s.id || s.name} value={s.name}>{s.name}</option>
                 ))}
               </select>
-            </div>
-
-            <div className="relative flex-1 sm:w-56">
-              <Search className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="بحث بالاسم أو الوظيفة أو الهاتف..."
-                className="w-full pl-6 pr-8 py-1 bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl text-xs font-semibold text-slate-800 dark:text-stone-100 focus:bg-white dark:focus:bg-[#2c0e1c] focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 hover:text-slate-600"
-                >
-                  ✕
-                </button>
-              )}
             </div>
           </div>
 
@@ -224,38 +227,32 @@ export const SupervisorsDirectoryTab: React.FC<{
                 key={sup.id}
                 className="bg-white dark:bg-[#1a0a12] p-4 sm:p-4.5 rounded-2xl border border-amber-200/90 dark:border-[#381422] hover:border-amber-400 dark:hover:border-[#521c32] shadow-2xs hover:shadow-xs transition-all space-y-3.5"
               >
-                {/* 1. Header: Name & Leadership Stage */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
-                      isAssistant
-                        ? 'bg-gradient-to-tr from-blue-600 to-indigo-500 text-white'
-                        : 'bg-gradient-to-tr from-churchgold-600 to-amber-500 text-burgundy-950 font-black'
-                    }`}>
-                      {isAssistant ? '🤝' : <Crown className="w-5 h-5 text-burgundy-950" />}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-black text-base text-slate-950 dark:text-stone-100 truncate block">
-                          {sup.name}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded-lg text-xs font-black ${
-                          isAssistant
-                            ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
-                            : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-churchgold-300 border border-amber-300 dark:border-churchgold-700'
-                        }`}>
-                          {isAssistant ? 'مساعد أمين' : 'أمين مرحلة'}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-700 dark:text-stone-300 font-bold truncate mt-1">
+                {/* 1. Header: Full Name on its own line & single Role + Stage badges underneath */}
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
+                    isAssistant
+                      ? 'bg-gradient-to-tr from-blue-600 to-indigo-500 text-white'
+                      : 'bg-gradient-to-tr from-churchgold-600 to-amber-500 text-burgundy-950 font-black'
+                  }`}>
+                    {isAssistant ? '🤝' : <Crown className="w-5 h-5 text-burgundy-950" />}
+                  </div>
+                  <div className="flex flex-col items-start gap-1.5 min-w-0 flex-1">
+                    <span className="text-base font-bold text-slate-950 dark:text-stone-100 leading-snug break-words w-full">
+                      {sup.name}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`px-2 py-0.5 rounded-lg text-xs font-black whitespace-nowrap ${
+                        isAssistant
+                          ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
+                          : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-churchgold-300 border border-amber-300 dark:border-churchgold-700'
+                      }`}>
                         {isAssistant ? 'مساعد أمين مرحلة' : 'أمين مرحلة'}
-                      </div>
+                      </span>
+                      <span className={`px-2.5 py-0.5 rounded-lg border text-xs font-black whitespace-nowrap ${getStageBadgeClass(sup.supervisedStage || sup.assignedStage || '')}`}>
+                        {sup.supervisedStage || sup.assignedStage || 'عامة'}
+                      </span>
                     </div>
                   </div>
-
-                  <span className={`px-2.5 py-1 rounded-lg border text-xs font-black shrink-0 ${getStageBadgeClass(sup.supervisedStage || sup.assignedStage || '')}`}>
-                    {sup.supervisedStage || sup.assignedStage || 'عامة'}
-                  </span>
                 </div>
 
                 {/* 2. Direct Contact Box: Visible Phone & 1-Tap Buttons */}

@@ -160,7 +160,7 @@ function AppContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f5f0] dark:bg-[#12050b] text-slate-900 dark:text-stone-100 flex flex-row font-['Cairo',sans-serif] selection:bg-burgundy-700 selection:text-churchgold-200 transition-colors duration-200" dir="rtl">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#f7f5f0] dark:bg-[#12050b] text-slate-900 dark:text-stone-100 flex flex-row font-['Cairo',sans-serif] selection:bg-burgundy-700 selection:text-churchgold-200 transition-colors duration-200" dir="rtl">
       
       {/* Sidebar Navigation on the Side */}
       {/* Sidebar Navigation on the Side */}
@@ -174,7 +174,7 @@ function AppContent() {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen overflow-x-hidden">
         
         {/* PWA App Install Banner */}
         <PWAInstallBanner />

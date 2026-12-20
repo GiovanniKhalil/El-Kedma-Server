@@ -176,10 +176,11 @@ export const ServantsAttendanceTab: React.FC = () => {
     setShowPrintModal(true);
   };
 
-  const eventButtons: { id: StaffEventType; label: string; icon: any; color: string; activeBg: string }[] = [
+  const eventButtons: { id: StaffEventType; label: string; shortLabel: string; icon: any; color: string; activeBg: string }[] = [
     {
       id: 'mass',
       label: 'القداس الإلهي',
+      shortLabel: 'القداس',
       icon: Church,
       color: 'text-churchgold-600 dark:text-churchgold-400',
       activeBg: 'bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-amber-900/30 border-amber-400/40'
@@ -187,6 +188,7 @@ export const ServantsAttendanceTab: React.FC = () => {
     {
       id: 'sunday_school',
       label: 'مدارس الأحد',
+      shortLabel: 'مدارس الأحد',
       icon: BookOpen,
       color: 'text-burgundy-700 dark:text-churchgold-300',
       activeBg: 'bg-gradient-to-r from-burgundy-700 to-burgundy-800 text-white shadow-burgundy-950/40 border-churchgold-400/40'
@@ -194,6 +196,7 @@ export const ServantsAttendanceTab: React.FC = () => {
     {
       id: 'general_meeting',
       label: 'اجتماع الخدمة العام',
+      shortLabel: 'اجتماع الخدمة',
       icon: Users,
       color: 'text-emerald-600 dark:text-emerald-400',
       activeBg: 'bg-gradient-to-r from-emerald-700 to-teal-800 text-white shadow-emerald-950/30 border-emerald-400/40'
@@ -201,7 +204,7 @@ export const ServantsAttendanceTab: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       
       {/* Top Attendance Mode Switcher - Guarantees Servant Attendance is Always 1-Click Visible */}
       <div className="bg-white/80 dark:bg-[#1a0a12]/80 backdrop-blur-md p-2 rounded-2xl border border-amber-200/80 dark:border-[#3e1423] shadow-xs flex flex-wrap items-center justify-between gap-2 no-print">
@@ -275,13 +278,13 @@ export const ServantsAttendanceTab: React.FC = () => {
 
             {/* Quick Pick Previously Recorded Dates */}
             {recordedDates.length > 0 && (
-              <div className="flex items-center gap-1.5 bg-stone-50 dark:bg-[#250d18] p-1.5 rounded-2xl border border-amber-200/80 dark:border-[#4d1d2c] shrink-0">
-                <History className="w-3.5 h-3.5 text-slate-500 dark:text-stone-400" />
-                <span className="text-[11px] font-bold text-slate-700 dark:text-stone-300">أيام مسجلة:</span>
+              <div className="flex items-center gap-1.5 bg-stone-50 dark:bg-[#250d18] p-1.5 rounded-2xl border border-amber-200/80 dark:border-[#4d1d2c] max-w-full min-w-0 overflow-hidden">
+                <History className="w-3.5 h-3.5 text-slate-500 dark:text-stone-400 shrink-0" />
+                <span className="text-[11px] font-bold text-slate-700 dark:text-stone-300 shrink-0">أيام مسجلة:</span>
                 <select
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  className="bg-white dark:bg-[#1c0813] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-2 py-1 text-xs font-bold text-burgundy-700 dark:text-churchgold-300 focus:outline-none"
+                  className="bg-white dark:bg-[#1c0813] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-2 py-1 text-xs font-bold text-burgundy-700 dark:text-churchgold-300 focus:outline-none min-w-0 max-w-full"
                 >
                   <option value={selectedDate}>{selectedDate} (الحالي)</option>
                   {recordedDates.filter(d => d !== selectedDate).map(d => (
@@ -368,7 +371,7 @@ export const ServantsAttendanceTab: React.FC = () => {
         )}
 
         {/* The 3 Buttons for Servant Events */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-3 w-full min-w-0">
           {eventButtons.map(btn => {
             const Icon = btn.icon;
             const isActive = selectedEventType === btn.id;
@@ -377,14 +380,15 @@ export const ServantsAttendanceTab: React.FC = () => {
               <button
                 key={btn.id}
                 onClick={() => setSelectedEventType(btn.id)}
-                className={`flex items-center justify-center gap-2.5 p-4 rounded-2xl font-black text-sm sm:text-base transition-all duration-200 border cursor-pointer ${
+                className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 px-1.5 py-2.5 sm:p-4 rounded-xl sm:rounded-2xl font-black text-[11px] sm:text-base text-center leading-tight transition-all duration-200 border cursor-pointer min-w-0 ${
                   isActive
-                    ? `${btn.activeBg} shadow-md scale-101`
+                    ? `${btn.activeBg} shadow-md sm:scale-101`
                     : 'bg-stone-50 dark:bg-[#250d18] hover:bg-amber-50/50 dark:hover:bg-[#321021] text-slate-700 dark:text-stone-300 border-amber-200/80 dark:border-[#4d1d2c]'
                 }`}
               >
-                <Icon className={`w-5 h-5 ${isActive ? 'text-white' : btn.color}`} />
-                <span>{btn.label}</span>
+                <Icon className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${isActive ? 'text-white' : btn.color}`} />
+                <span className="sm:hidden whitespace-nowrap">{btn.shortLabel}</span>
+                <span className="hidden sm:inline whitespace-nowrap">{btn.label}</span>
               </button>
             );
           })}
@@ -414,51 +418,62 @@ export const ServantsAttendanceTab: React.FC = () => {
           )}
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1 border-t border-amber-100/70 dark:border-[#381321]">
+        <div className="flex flex-col gap-2 w-full md:flex-row md:items-center md:justify-between md:gap-3 pt-1 border-t border-amber-100/70 dark:border-[#381321] min-w-0">
           {/* Stage Filter */}
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400" />
-            <span className="text-xs font-bold text-slate-700 dark:text-stone-300">المرحلة الخدمية:</span>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full md:w-auto min-w-0 max-w-full overflow-hidden">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Filter className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
+              <span className="text-xs font-bold text-slate-700 dark:text-stone-300 whitespace-nowrap">المرحلة الخدمية:</span>
+              <span className="text-[11px] sm:text-xs text-slate-500 dark:text-stone-400 font-bold sm:hidden mr-auto">
+                ({searchedServants.length} خادم)
+              </span>
+            </div>
             {role === 'amin_khedma_am' ? (
-              <select
-                value={selectedStage}
-                onChange={(e) => setSelectedStage(e.target.value)}
-                className="bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-burgundy-600/30 cursor-pointer"
-              >
-                <option value="all">🌐 كافة المراحل الخدمية والخدام ({visibleServants.length} خادم)</option>
-                {stagesList.map(st => (
-                  <option key={st.id || st.name} value={st.name}>
-                    {st.name}
-                  </option>
-                ))}
-              </select>
+              <div className="w-full sm:w-auto min-w-0 max-w-full overflow-hidden">
+                <select
+                  value={selectedStage}
+                  onChange={(e) => setSelectedStage(e.target.value)}
+                  className="w-full min-w-0 max-w-full truncate bg-stone-50 dark:bg-[#240b17] border border-amber-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-2 sm:py-1.5 text-xs font-bold text-slate-800 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-burgundy-600/30 cursor-pointer"
+                >
+                  <option value="all">🌐 كافة المراحل ({visibleServants.length} خادم)</option>
+                  {stagesList.map(st => (
+                    <option key={st.id || st.name} value={st.name}>
+                      {st.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             ) : (
-              <div className="bg-burgundy-50 dark:bg-[#240b17] border border-burgundy-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-1.5 text-xs font-bold text-burgundy-900 dark:text-churchgold-300">
+              <div className="bg-burgundy-50 dark:bg-[#240b17] border border-burgundy-200/80 dark:border-[#4d1d2c] rounded-xl px-3 py-1.5 text-xs font-bold text-burgundy-900 dark:text-churchgold-300 w-full sm:w-auto min-w-0 max-w-full truncate">
                 {selectedStage === 'all' ? 'عامة' : selectedStage}
               </div>
             )}
 
-            <span className="text-xs text-slate-500 dark:text-stone-400 font-bold mr-2">
+            <span className="hidden sm:inline text-xs text-slate-500 dark:text-stone-400 font-bold mr-2 whitespace-nowrap">
               (مطابق: {searchedServants.length} خادم)
             </span>
           </div>
 
           {/* Quick Bulk Actions */}
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
             <button
+              type="button"
               onClick={() => handleBulkAction('present')}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-[#12241b] hover:bg-emerald-100 dark:hover:bg-[#1b3829] text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-200 dark:border-emerald-800/60 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-emerald-50 dark:bg-[#12241b] hover:bg-emerald-100 dark:hover:bg-[#1b3829] text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800/60 transition-colors cursor-pointer"
             >
-              <CheckSquare className="w-3.5 h-3.5" />
-              <span>تحديد المعروض حاضر</span>
+              <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">تحضير الكل</span>
+              <span className="hidden sm:inline">تحديد المعروض حاضر</span>
             </button>
 
             <button
+              type="button"
               onClick={() => handleBulkAction('absent')}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-[#290d16] hover:bg-rose-100 dark:hover:bg-[#3d1320] text-rose-800 dark:text-rose-300 text-xs font-bold border border-rose-200 dark:border-rose-900/60 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-rose-50 dark:bg-[#290d16] hover:bg-rose-100 dark:hover:bg-[#3d1320] text-rose-800 dark:text-rose-300 font-bold border border-rose-200 dark:border-rose-900/60 transition-colors cursor-pointer"
             >
-              <XSquare className="w-3.5 h-3.5" />
-              <span>تحديد المعروض غائب</span>
+              <XSquare className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">تغييب الكل</span>
+              <span className="hidden sm:inline">تحديد المعروض غائب</span>
             </button>
           </div>
         </div>
@@ -574,11 +589,11 @@ export const ServantsAttendanceTab: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => handleBulkAction('present')}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black transition-all shadow-xs cursor-pointer"
               title="تسجيل جميع الخدام المعروضين حاضرين"
             >
               <Check className="w-3.5 h-3.5 shrink-0" />
@@ -588,7 +603,7 @@ export const ServantsAttendanceTab: React.FC = () => {
             <button
               type="button"
               onClick={() => handleBulkAction('absent')}
-              className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 text-xs font-black transition-all cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm min-h-[40px] rounded-xl bg-rose-50 dark:bg-[#280e1b] hover:bg-rose-100 dark:hover:bg-[#381123] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-900/60 font-black transition-all cursor-pointer"
               title="تسجيل جميع الخدام المعروضين غائبين"
             >
               <X className="w-3.5 h-3.5 shrink-0" />

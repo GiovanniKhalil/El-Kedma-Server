@@ -64,26 +64,26 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   const getTabTitle = (tab: TabId) => {
     switch(tab) {
-      case 'home': return { title: 'لوحة التحكم والمناسبات', icon: Home };
-      case 'library': return { title: 'المكتبة والمناهج والطقس', icon: BookOpen };
-      case 'children_directory': return { title: 'كشف مخدومي المرحلة (الأولاد)', icon: Users };
-      case 'children_attendance': return { title: 'تسجيل حضور وغياب الأولاد', icon: UserCheck };
-      case 'servants_directory': return { title: 'كشف بيانات الخدام والمسؤوليات', icon: ShieldCheck };
-      case 'servants_attendance': return { title: 'تسجيل حضور وغياب الخدام', icon: CalendarCheck };
-      case 'supervisors_directory': return { title: 'كشف بيانات أمناء الفصول والمراحل', icon: Crown };
-      case 'supervisors_attendance': return { title: 'تسجيل حضور وغياب أمناء الفصول', icon: CalendarCheck };
-      default: return { title: 'الرئيسية', icon: Home };
+      case 'home': return { title: 'لوحة التحكم والمناسبات', shortTitle: 'الرئيسية', icon: Home };
+      case 'library': return { title: 'المكتبة والمناهج والطقس', shortTitle: 'المكتبة', icon: BookOpen };
+      case 'children_directory': return { title: 'كشف مخدومي المرحلة (الأولاد)', shortTitle: 'دليل الأولاد', icon: Users };
+      case 'children_attendance': return { title: 'تسجيل حضور وغياب الأولاد', shortTitle: 'تسجيل الحضور', icon: UserCheck };
+      case 'servants_directory': return { title: 'كشف بيانات الخدام والمسؤوليات', shortTitle: 'دليل الخدام', icon: ShieldCheck };
+      case 'servants_attendance': return { title: 'تسجيل حضور وغياب الخدام', shortTitle: 'تسجيل الحضور', icon: CalendarCheck };
+      case 'supervisors_directory': return { title: 'كشف بيانات أمناء الفصول والمراحل', shortTitle: 'دليل الأمناء', icon: Crown };
+      case 'supervisors_attendance': return { title: 'تسجيل حضور وغياب أمناء الفصول', shortTitle: 'تسجيل الحضور', icon: CalendarCheck };
+      default: return { title: 'الرئيسية', shortTitle: 'الرئيسية', icon: Home };
     }
   };
 
-  const { title: currentTabTitle, icon: CurrentTabIcon } = getTabTitle(activeTab);
+  const { title: currentTabTitle, shortTitle: currentTabShortTitle, icon: CurrentTabIcon } = getTabTitle(activeTab);
 
   return (
-    <header className="bg-white/95 dark:bg-[#18090f]/95 backdrop-blur-md border-b border-amber-200/60 dark:border-[#381622] sticky top-0 z-20 shadow-2xs no-print transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
+    <header className="bg-white/95 dark:bg-[#18090f]/95 backdrop-blur-md border-b border-amber-200/60 dark:border-[#381622] sticky top-0 z-20 shadow-2xs no-print transition-colors duration-200 overflow-x-clip">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
         
         {/* Right Side (in RTL): Menu Toggle (mobile) + Church Logo & Current Tab Title */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={onToggleSidebar}
             id="mobile-sidebar-toggle-btn"
@@ -94,7 +94,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
             {/* Church Logo Badge */}
             <div className="relative group shrink-0">
               <img 
@@ -106,10 +106,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               <span className="absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#18090f]" title="متصل" />
             </div>
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h1 className="text-xs sm:text-base font-black text-slate-950 dark:text-stone-50 truncate max-w-[125px] sm:max-w-none">
-                  {currentTabTitle}
+            <div className="min-w-0 flex-1 sm:flex-initial text-center sm:text-right">
+              <div className="flex items-center justify-center sm:justify-start gap-1.5">
+                <h1 className="text-[13px] sm:text-base font-black text-slate-950 dark:text-stone-50 whitespace-nowrap">
+                  <span className="sm:hidden whitespace-nowrap">{currentTabShortTitle}</span>
+                  <span className="hidden sm:inline">{currentTabTitle}</span>
                 </h1>
                 <span className="hidden xl:inline-block px-2 py-0.5 rounded-full bg-burgundy-50 dark:bg-burgundy-950 text-burgundy-800 dark:text-churchgold-300 text-[10px] font-black border border-burgundy-200/60 dark:border-burgundy-800 whitespace-nowrap">
                   ماريوحنا المعمدان
@@ -134,7 +135,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
 
         {/* Right Side (in RTL): Multi-Class Context Switcher + Birthday alert + Theme Toggle + User Avatar */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           
           {/* Smart Tree Context Switcher */}
           <ClassContextSwitcher variant="header" />
