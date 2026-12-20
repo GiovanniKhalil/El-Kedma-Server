@@ -11,6 +11,7 @@ import { PersonDetailsModal } from './PersonDetailsModal';
 import { PrintReportModal } from './PrintReportModal';
 import { getStageBadgeClass } from '../utils/themeColors';
 import { getWhatsAppHref } from '../utils/phoneHelper';
+import { exportSupervisorsToXLSX } from '../utils/excelService';
 
 export const SupervisorsDirectoryTab: React.FC<{
   onAddSupervisor: () => void;
@@ -56,28 +57,8 @@ export const SupervisorsDirectoryTab: React.FC<{
   const totalAssistantsCount = visibleSupervisors.filter(s => s.isAssistant || s.roleType === 'assistant_supervisor').length;
   const currentMonthNum = new Date().getMonth() + 1;
 
-  const exportToCSV = () => {
-    const headers = ['م', 'الاسم', 'الدور / الصفة', 'المرحلة المسئول عنها', 'رقم التليفون', 'شهر الميلاد'];
-    const rows = filteredSupervisors.map((s, idx) => {
-      const isAssistant = !!(s.isAssistant || s.roleType === 'assistant_supervisor');
-      return [
-        idx + 1,
-        `"${s.name}"`,
-        `"${isAssistant ? 'مساعد أمين مرحلة' : 'أمين مرحلة'}"`,
-        `"${s.supervisedStage || s.assignedStage}"`,
-        `"${s.phone}"`,
-        s.birthMonth
-      ];
-    });
-
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `كشف_أمناء_الفصول_والمساعدين_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const exportToExcel = () => {
+    exportSupervisorsToXLSX(filteredSupervisors, stageFilter === 'all' ? 'جميع المراحل' : stageFilter);
   };
 
   return (
@@ -107,31 +88,32 @@ export const SupervisorsDirectoryTab: React.FC<{
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
+          {/* Unified Action Buttons Order: Add | Export Excel | Print PDF */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
             <button
-              onClick={exportToCSV}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer"
-              title="تصدير كشف القيادات"
+              onClick={onAddSupervisor}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40 whitespace-nowrap"
             >
-              <Download className="w-3.5 h-3.5 text-churchgold-600" />
-              <span className="hidden sm:inline">تصدير</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>إضافة قيادي جديد</span>
+            </button>
+
+            <button
+              onClick={exportToExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
+              title="تصدير كشف القيادات إلى ملف Excel"
+            >
+              <Download className="w-3.5 h-3.5 text-churchgold-600 shrink-0" />
+              <span>تصدير Excel</span>
             </button>
 
             <button
               onClick={() => setShowPrintModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer"
-              title="طباعة الكشف"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
+              title="طباعة أو تصدير كشف القيادات كـ PDF"
             >
-              <Printer className="w-3.5 h-3.5 text-churchgold-600" />
-              <span className="hidden sm:inline">طباعة</span>
-            </button>
-
-            <button
-              onClick={onAddSupervisor}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>إضافة قيادي جديد</span>
+              <Printer className="w-3.5 h-3.5 text-churchgold-600 shrink-0" />
+              <span>طباعة PDF</span>
             </button>
           </div>
         </div>

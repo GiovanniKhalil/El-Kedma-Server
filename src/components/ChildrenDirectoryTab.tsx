@@ -14,7 +14,14 @@ import { PersonDetailsModal } from './PersonDetailsModal';
 import { PrintReportModal } from './PrintReportModal';
 import { getStageBadgeClass } from '../utils/themeColors';
 import { calculateExactAge } from '../utils/ageUtils';
-import { exportChildrenToXLSX, parseExcelOrCsvFile, downloadExcelTemplate } from '../utils/excelService';
+import {
+  exportChildrenToXLSX,
+  parseExcelOrCsvFile,
+  downloadExcelTemplate,
+  findMissingStages,
+  normalizeStageKey,
+  UNASSIGNED_STAGE_VALUE
+} from '../utils/excelService';
 import { getWhatsAppHref } from '../utils/phoneHelper';
 
 type FilterCriterion = 'all' | 'stage' | 'area' | 'birthMonth' | 'age';
@@ -26,7 +33,7 @@ export const ChildrenDirectoryTab: React.FC<{
 }> = ({ onAddChild, onEditChild, onViewChild }) => {
   const { 
     children, addChild, batchAddChildren, deleteChild, filters, setFilters, 
-    resetFilters, role, currentUser, selectedStageScope, activeStageName, stagesList, promoteAllStages 
+    resetFilters, role, currentUser, selectedStageScope, activeStageName, stagesList, addStage, promoteAllStages 
   } = useApp();
   const [viewingAttendanceChild, setViewingAttendanceChild] = useState<Child | null>(null);
   const [selectedDetailsChild, setSelectedDetailsChild] = useState<Child | null>(null);
@@ -44,6 +51,10 @@ export const ChildrenDirectoryTab: React.FC<{
   const [importFileName, setImportFileName] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccessMsg, setImportSuccessMsg] = useState<string | null>(null);
+  const [missingStages, setMissingStages] = useState<string[]>([]);
+  const [isImporting, setIsImporting] = useState(false);
+
+  const canCreateStages = role === 'amin_khedma_am' || Boolean(currentUser?.isAdminAssistant);
 
   const canModifyChildren = !(currentUser?.isAdminAssistant && currentUser?.canAssignMakhdomeen === false);
 
@@ -102,6 +113,14 @@ export const ChildrenDirectoryTab: React.FC<{
     downloadExcelTemplate();
   };
 
+  const openImportModal = () => {
+    setImportError(null);
+    setImportFileName('');
+    setImportPreviewList([]);
+    setMissingStages([]);
+    setIsImportModalOpen(true);
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -110,13 +129,19 @@ export const ChildrenDirectoryTab: React.FC<{
     setImportError(null);
 
     try {
-      const parsedRows = await parseExcelOrCsvFile(file);
+      const existingNames = stagesList.map(s => s.name);
+      const parsedRows = await parseExcelOrCsvFile(file, existingNames);
       if (parsedRows.length === 0) {
         setImportError('لم يتم العثور على أي أسماء مخدومين صالحة في ملف الإكسيل');
         return;
       }
 
+      const detectedMissing = findMissingStages(
+        parsedRows.map(r => r.stage),
+        stagesList
+      );
       setImportPreviewList(parsedRows);
+      setMissingStages(detectedMissing);
       setIsImportModalOpen(true);
     } catch (err: any) {
       setImportError('حدث خطأ أثناء قراءة ملف الإكسيل: ' + (err.message || 'تنسيق غير مدعوم'));
@@ -125,15 +150,45 @@ export const ChildrenDirectoryTab: React.FC<{
     }
   };
 
-  const confirmImport = async () => {
+  const confirmImport = async (strategy: 'normal' | 'create_stages' | 'unassigned' = 'normal') => {
+    setIsImporting(true);
+    setImportError(null);
     try {
-      await batchAddChildren(importPreviewList);
-      setImportSuccessMsg(`تم بنجاح استيراد وإضافة ${importPreviewList.length} مخدوم دفعة واحدة إلى المنظومة والسحابة!`);
+      let rowsToSave = [...importPreviewList];
+
+      if (strategy === 'create_stages' && missingStages.length > 0) {
+        for (const stageName of missingStages) {
+          await addStage(stageName);
+          await new Promise(resolve => setTimeout(resolve, 15));
+        }
+      } else if (strategy === 'unassigned' && missingStages.length > 0) {
+        const missingKeys = new Set(missingStages.map(s => normalizeStageKey(s)));
+        rowsToSave = rowsToSave.map(row =>
+          missingKeys.has(normalizeStageKey(row.stage))
+            ? { ...row, stage: UNASSIGNED_STAGE_VALUE }
+            : row
+        );
+      }
+
+      await batchAddChildren(rowsToSave);
+
+      const extraNote =
+        strategy === 'create_stages' && missingStages.length > 0
+          ? ` (مع إنشاء ${missingStages.length} فصول جديدة)`
+          : strategy === 'unassigned' && missingStages.length > 0
+          ? ' (تم وضع الفصول الجديدة تحت التوزيع)'
+          : '';
+
+      setImportSuccessMsg(`تم بنجاح استيراد وإضافة ${rowsToSave.length} مخدوم${extraNote}!`);
       setIsImportModalOpen(false);
       setImportPreviewList([]);
+      setMissingStages([]);
+      setImportFileName('');
       setTimeout(() => setImportSuccessMsg(null), 6000);
     } catch (err: any) {
       setImportError('فشل حفظ البيانات: ' + (err.message || 'حدث خطأ'));
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -143,49 +198,36 @@ export const ChildrenDirectoryTab: React.FC<{
     <div className="space-y-3 sm:space-y-4">
       
       {/* Directory Title & Quick Controls Header - Compact */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-[#1a0a12] p-3 sm:p-4 rounded-2xl border border-amber-200/80 dark:border-[#3e1423] shadow-2xs">
-        <div className="flex items-center justify-between sm:justify-start gap-2">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-[#1a0a12] p-3 sm:p-4 rounded-2xl border border-amber-200/80 dark:border-[#3e1423] shadow-2xs">
+        <div className="flex items-center justify-between lg:justify-start gap-2">
           <div className="flex items-center gap-2">
             <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-stone-100">كشف الأولاد</h2>
-            <span className="px-2 py-0.5 rounded-full bg-burgundy-100 dark:bg-burgundy-950/70 text-burgundy-900 dark:text-churchgold-300 text-xs font-bold border border-burgundy-200 dark:border-burgundy-800">
+            <span className="px-2 py-0.5 rounded-full bg-burgundy-100 dark:bg-burgundy-950/70 text-burgundy-900 dark:text-churchgold-300 text-xs font-bold border border-burgundy-200 dark:border-burgundy-800 whitespace-nowrap">
               {filteredChildren.length} مخدوم
             </span>
           </div>
+        </div>
 
-          {/* Quick Add Button (visible on mobile in header) */}
+        {/* Unified Action Buttons Order: Add | Import Excel | Export Excel | Print PDF | Promote Stages */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {canModifyChildren && (
             <button
               onClick={onAddChild}
-              className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-burgundy-800 hover:bg-burgundy-900 text-white text-xs font-bold shadow-xs border border-churchgold-400/30 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 text-white text-xs font-bold transition-all shadow-xs border border-churchgold-400/30 cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5 text-churchgold-300" />
-              <span>إضافة ولد</span>
-            </button>
-          )}
-        </div>
-
-        {/* Action Buttons for Desktop / Tablet */}
-        <div className="hidden sm:flex items-center gap-2">
-          {role === 'amin_khedma_am' && canModifyChildren && (
-            <button
-              onClick={() => setShowPromoteConfirm(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-300 dark:border-emerald-800 transition-colors cursor-pointer"
-              title="تصعيد وترحيل كافة المراحل للعام الدراسي الجديد"
-            >
-              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600" />
-              <span>تصعيد المراحل للعام الجديد</span>
+              <Plus className="w-3.5 h-3.5 text-churchgold-300 shrink-0" />
+              <span>إضافة مخدوم جديد</span>
             </button>
           )}
 
-          {/* Excel Import Button */}
           {canModifyChildren && (
             <>
               <button
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#28131d] hover:bg-amber-100 dark:hover:bg-[#381a28] text-amber-900 dark:text-churchgold-300 text-xs font-bold transition-colors border border-amber-300/80 dark:border-[#541e33] cursor-pointer"
-                title="استيراد كشف أولاد من ملف Excel أو CSV"
+                onClick={openImportModal}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#28131d] hover:bg-amber-100 dark:hover:bg-[#381a28] text-amber-900 dark:text-churchgold-300 text-xs font-bold transition-colors border border-amber-300/80 dark:border-[#541e33] cursor-pointer whitespace-nowrap"
+                title="استيراد كشف أولاد من ملف Excel أو تحميل النموذج"
               >
-                <Upload className="w-3.5 h-3.5 text-amber-700 dark:text-churchgold-400" />
+                <Upload className="w-3.5 h-3.5 text-amber-700 dark:text-churchgold-400 shrink-0" />
                 <span>استيراد Excel</span>
               </button>
               <input
@@ -199,39 +241,31 @@ export const ChildrenDirectoryTab: React.FC<{
           )}
 
           <button
-            onClick={downloadSampleTemplate}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-stone-200 dark:hover:bg-[#341121] text-slate-600 dark:text-stone-300 text-xs font-bold transition-colors border border-amber-200/60 dark:border-[#4d1d2c] cursor-pointer"
-            title="تحميل نموذج إكسيل فارغ لتعبئة بيانات الأولاد ورفعها"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            <span>نموذج Excel</span>
-          </button>
-
-          <button
             onClick={exportToExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/50 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold transition-colors border border-amber-200/60 dark:border-[#4d1d2c] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/50 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold transition-colors border border-amber-200/60 dark:border-[#4d1d2c] cursor-pointer whitespace-nowrap"
             title="تصدير كشف الأولاد إلى ملف Excel (.xlsx)"
           >
-            <Download className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400" />
+            <Download className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
             <span>تصدير Excel</span>
           </button>
 
           <button
             onClick={() => setShowPrintModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/50 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold transition-colors border border-amber-200/60 dark:border-[#4d1d2c] cursor-pointer"
-            title="تصدير كشف الأولاد أو طباعته كـ تقرير PDF رسمي"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/50 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold transition-colors border border-amber-200/60 dark:border-[#4d1d2c] cursor-pointer whitespace-nowrap"
+            title="طباعة أو تصدير كشف الأولاد كـ PDF"
           >
-            <Printer className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400" />
-            <span>تصدير PDF / طباعة</span>
+            <Printer className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
+            <span>طباعة PDF</span>
           </button>
 
-          {canModifyChildren && (
+          {role === 'amin_khedma_am' && canModifyChildren && (
             <button
-              onClick={onAddChild}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 text-white text-xs font-bold transition-all shadow-xs border border-churchgold-400/30 cursor-pointer"
+              onClick={() => setShowPromoteConfirm(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-300 dark:border-emerald-800 transition-colors cursor-pointer whitespace-nowrap"
+              title="تصعيد وترحيل كافة المراحل للعام الدراسي الجديد"
             >
-              <Plus className="w-3.5 h-3.5 text-churchgold-300" />
-              <span>إضافة ولد جديد</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>تصعيد المراحل</span>
             </button>
           )}
         </div>
@@ -649,93 +683,195 @@ export const ChildrenDirectoryTab: React.FC<{
         onViewAttendanceHistory={(c) => setViewingAttendanceChild(c as Child)}
       />
 
-      {/* Excel / CSV Import Preview Modal */}
+      {/* Excel / CSV Import Modal (with Template Download & Smart Missing-Stage Resolution) */}
       {isImportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-[#1a0a12] border border-amber-200/80 dark:border-[#3e1423] rounded-3xl max-w-2xl w-full p-5 sm:p-6 space-y-4 shadow-2xl text-slate-800 dark:text-stone-200 max-h-[90vh] flex flex-col">
+          <div className="bg-white dark:bg-[#1a0a12] border border-amber-200/80 dark:border-[#3e1423] rounded-3xl max-w-2xl w-full p-4 sm:p-6 space-y-4 shadow-2xl text-slate-800 dark:text-stone-200 max-h-[90vh] flex flex-col">
             
             <div className="flex items-center justify-between pb-3 border-b border-amber-100 dark:border-[#381622]">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-amber-100 dark:bg-[#341121] text-amber-900 dark:text-churchgold-300">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="p-2 rounded-xl bg-amber-100 dark:bg-[#341121] text-amber-900 dark:text-churchgold-300 shrink-0">
                   <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
                 </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-stone-100">استيراد كشف الأولاد من Excel</h3>
-                  <p className="text-xs text-slate-500 dark:text-stone-400">الملف: {importFileName}</p>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-stone-100">استيراد كشف الأولاد من Excel</h3>
+                  <p className="text-xs text-slate-500 dark:text-stone-400 truncate">
+                    {importFileName ? `الملف: ${importFileName}` : 'ارفع ملف Excel (.xlsx / .csv) أو حمّل النموذج الفارغ'}
+                  </p>
                 </div>
               </div>
               <button
                 onClick={() => setIsImportModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-stone-200 cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-stone-200 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex items-center justify-between">
-              <span>تم العثور على {importPreviewList.length} مخدوم جاهزين للإضافة.</span>
-              <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                {importPreviewList.filter(c => c.gender === 'boy').length} أولاد • {importPreviewList.filter(c => c.gender === 'girl').length} بنات
-              </span>
+            {/* File picker & template download controls inside modal */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex-1 min-w-[160px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 text-white text-xs font-black shadow-xs border border-churchgold-400/30 cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-churchgold-300 shrink-0" />
+                <span>{importFileName ? 'اختيار ملف آخر' : 'اختيار ملف Excel / CSV'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={downloadSampleTemplate}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-300/80 dark:border-emerald-800 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>تحميل النموذج الفارغ</span>
+              </button>
             </div>
 
-            {/* Candidate List Cards (Zero Tables - Clean Card Format) */}
-            <div className="overflow-y-auto max-h-72 border border-amber-200/60 dark:border-[#4d1d2c] rounded-2xl p-2 space-y-2 bg-stone-50/50 dark:bg-[#14060d]">
-              {importPreviewList.map((c, i) => (
-                <div 
-                  key={i} 
-                  className="p-3 bg-white dark:bg-[#1c0812] rounded-xl border border-amber-200/60 dark:border-[#381422] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs hover:border-amber-300 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-lg bg-amber-100 dark:bg-[#341121] text-burgundy-900 dark:text-churchgold-300 font-mono font-black text-xs flex items-center justify-center shrink-0">
-                      {i + 1}
-                    </span>
-                    <div>
-                      <div className="font-black text-sm text-slate-900 dark:text-stone-100 flex items-center gap-1.5">
-                        <span>{c.name}</span>
-                        <span className={`px-2 py-0.2 rounded-full text-[10px] font-bold ${
-                          c.gender === 'boy' 
-                            ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' 
-                            : 'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300'
-                        }`}>
-                          {c.gender === 'boy' ? 'ولد 👦' : 'بنت 👧'}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-stone-400 mt-0.5 flex items-center gap-2">
-                        <span>المرحلة: <strong className="text-burgundy-800 dark:text-churchgold-300">{c.stage}</strong></span>
-                        {(c.birthDate || c.age) && <span>• السن: {calculateExactAge(c.birthDate, c.age)} سنين</span>}
+            {importPreviewList.length > 0 ? (
+              <>
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+                  <span>تم العثور على {importPreviewList.length} مخدوم جاهزين للإضافة.</span>
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    {importPreviewList.filter(c => c.gender === 'boy').length} أولاد • {importPreviewList.filter(c => c.gender === 'girl').length} بنات
+                  </span>
+                </div>
+
+                {/* Smart Missing Stages Alert & 2-Choice Resolution */}
+                {missingStages.length > 0 && (
+                  <div className="p-3.5 bg-amber-50 dark:bg-[#2a141d] border border-amber-300 dark:border-amber-700/80 rounded-2xl space-y-2.5">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div className="space-y-1 text-xs">
+                        <div className="font-black text-amber-950 dark:text-churchgold-200">
+                          تم اكتشاف {missingStages.length} فصول/مراحل غير مسجلة في النظام:
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {missingStages.map(st => (
+                            <span
+                              key={st}
+                              className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#1a0a12] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-churchgold-300 font-bold text-[11px]"
+                            >
+                              {st}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-amber-800 dark:text-stone-300 pt-0.5">
+                          اختر كيف تريد استيراد هؤلاء المخدومين قبل الحفظ:
+                        </p>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="text-xs text-slate-700 dark:text-stone-300 flex items-center gap-3">
-                    {c.parentName && <span>ولي الأمر: <strong className="text-slate-900 dark:text-stone-100">{c.parentName}</strong></span>}
-                    {(c.parentPhone || c.phone) && (
-                      <span className="font-mono font-bold text-slate-800 dark:text-stone-200" dir="ltr">
-                        📞 {c.parentPhone || c.phone}
-                      </span>
-                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isImporting || !canCreateStages}
+                        onClick={() => confirmImport('create_stages')}
+                        className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-sm cursor-pointer transition-all flex items-center justify-center gap-1.5 text-center"
+                        title={!canCreateStages ? 'إنشاء الفصول الجديدة متاح للأمين العام فقط' : ''}
+                      >
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>إنشاء الفصول الجديدة تلقائياً</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isImporting}
+                        onClick={() => confirmImport('unassigned')}
+                        className="px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black text-xs shadow-sm cursor-pointer transition-all flex items-center justify-center gap-1.5 text-center"
+                      >
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>الاستيراد كـ &quot;تحت التوزيع&quot;</span>
+                      </button>
+                    </div>
                   </div>
+                )}
+
+                {/* Candidate List Cards */}
+                <div className="overflow-y-auto max-h-60 border border-amber-200/60 dark:border-[#4d1d2c] rounded-2xl p-2 space-y-2 bg-stone-50/50 dark:bg-[#14060d]">
+                  {importPreviewList.map((c, i) => {
+                    const isStageMissing = missingStages.some(
+                      ms => normalizeStageKey(ms) === normalizeStageKey(c.stage)
+                    );
+                    return (
+                      <div 
+                        key={i} 
+                        className="p-3 bg-white dark:bg-[#1c0812] rounded-xl border border-amber-200/60 dark:border-[#381422] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-6 h-6 rounded-lg bg-amber-100 dark:bg-[#341121] text-burgundy-900 dark:text-churchgold-300 font-mono font-black text-xs flex items-center justify-center shrink-0">
+                            {i + 1}
+                          </span>
+                          <div>
+                            <div className="font-black text-sm text-slate-900 dark:text-stone-100 flex items-center gap-1.5 flex-wrap">
+                              <span>{c.name}</span>
+                              <span className={`px-2 py-0.2 rounded-full text-[10px] font-bold ${
+                                c.gender === 'boy' 
+                                  ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' 
+                                  : 'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300'
+                              }`}>
+                                {c.gender === 'boy' ? 'ولد' : 'بنت'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-stone-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span>
+                                المرحلة:{' '}
+                                <strong className={isStageMissing ? 'text-amber-700 dark:text-amber-400' : 'text-burgundy-800 dark:text-churchgold-300'}>
+                                  {c.stage === UNASSIGNED_STAGE_VALUE ? 'تحت التوزيع' : c.stage}
+                                </strong>
+                              </span>
+                              {isStageMissing && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                                  فصل جديد
+                                </span>
+                              )}
+                              {(c.birthDate || c.age) && <span>• السن: {calculateExactAge(c.birthDate, c.age)} سنين</span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-xs text-slate-700 dark:text-stone-300 flex flex-wrap items-center gap-3">
+                          {c.parentName && <span>ولي الأمر: <strong className="text-slate-900 dark:text-stone-100">{c.parentName}</strong></span>}
+                          {(c.parentPhone || c.phone) && (
+                            <span className="font-mono font-bold text-slate-800 dark:text-stone-200" dir="ltr">
+                              📞 {c.parentPhone || c.phone}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
+              </>
+            ) : (
+              <div className="p-6 text-center rounded-2xl border-2 border-dashed border-amber-200 dark:border-[#4d1d2c] bg-stone-50/70 dark:bg-[#14060d] space-y-2">
+                <FileSpreadsheet className="w-10 h-10 mx-auto text-emerald-600/70" />
+                <p className="text-xs font-bold text-slate-700 dark:text-stone-300">
+                  اختر ملف Excel لإظهار معاينة البيانات واكتشاف أي فصول جديدة تلقائياً.
+                </p>
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-amber-100 dark:border-[#381622]">
               <button
                 type="button"
+                disabled={isImporting}
                 onClick={() => setIsImportModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-[#250d18] text-slate-700 dark:text-stone-300 font-bold text-xs hover:bg-stone-200 cursor-pointer"
               >
-                إلغاء
+                إغلاق
               </button>
-              <button
-                type="button"
-                onClick={confirmImport}
-                className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md cursor-pointer transition-all flex items-center gap-1.5"
-              >
-                <Check className="w-4 h-4" />
-                <span>تأكيد استيراد {importPreviewList.length} مخدوم</span>
-              </button>
+              {importPreviewList.length > 0 && missingStages.length === 0 && (
+                <button
+                  type="button"
+                  disabled={isImporting}
+                  onClick={() => confirmImport('normal')}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-md cursor-pointer transition-all flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isImporting ? 'جاري الاستيراد...' : `تأكيد استيراد ${importPreviewList.length} مخدوم`}</span>
+                </button>
+              )}
             </div>
 
           </div>

@@ -2,9 +2,11 @@
  * Excel (.xlsx) Import and Export Services powered by SheetJS (xlsx)
  */
 import * as XLSX from 'xlsx';
-import { Child, Stage, AttendanceRecord, EventType } from '../types';
+import { Child, Servant, Supervisor, Stage, AttendanceRecord, EventType } from '../types';
 import { calculateExactAge, parseBirthDateParts } from './ageUtils';
 import { EVENT_LABELS, MONTHS } from '../data/mockData';
+
+export const UNASSIGNED_STAGE_VALUE = 'في انتظار التعيين';
 
 export interface ParsedChildExcelRow {
   name: string;
@@ -26,19 +28,105 @@ export interface ParsedChildExcelRow {
   notes?: string;
 }
 
+export interface ParsedServantExcelRow {
+  name: string;
+  assignedStage: string;
+  assignedStages?: string[];
+  roleType: 'captain' | 'first_mate' | 'crew' | 'general_dock';
+  roleTitle?: string;
+  phone: string;
+  birthDate: string;
+  birthMonth: number;
+  area?: string;
+  notes?: string;
+}
+
 /**
- * Spelling normalization for dynamic stage names (handling hamzas, diacritics, spaces)
+ * Strips hamzas, taa marbuta, extra spaces, and case for flexible Arabic stage comparison
  */
-export function normalizeStageName(raw: string): Stage {
-  const clean = (raw || '').trim().replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').toLowerCase();
-  if (clean.includes('حضانه') || clean.includes('حضانة')) return 'حضانة';
-  if (clean.includes('اولى') || clean.includes('تانيه') || clean.includes('ثانية') || clean.includes('1') || clean.includes('2')) return 'ابتدائي (أولى وتانية)';
-  if (clean.includes('ثالثه') || clean.includes('ثالثة') || clean.includes('رابعه') || clean.includes('رابعة') || clean.includes('3') || clean.includes('4')) return 'ابتدائي (ثالثة ورابعة)';
-  if (clean.includes('خامسه') || clean.includes('خامسة') || clean.includes('سادسه') || clean.includes('سادسة') || clean.includes('5') || clean.includes('6')) return 'ابتدائي (خامسة وسادسة)';
-  if (clean.includes('اعدادي') || clean.includes('إعدادي')) return 'إعدادي';
-  if (clean.includes('ثانوي')) return 'ثانوي';
-  if (clean.includes('جامعي') || clean.includes('خريج') || clean.includes('شباب')) return 'خريجون وشباب جامعي';
-  return raw || 'ابتدائي (ثالثة ورابعة)';
+export function normalizeStageKey(raw: string): string {
+  return (raw || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[إأآا]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .toLowerCase();
+}
+
+export function isUnassignedStageLabel(raw: string): boolean {
+  const key = normalizeStageKey(raw);
+  return (
+    !key ||
+    key === 'عامه' ||
+    key === 'عام' ||
+    key === 'في انتظار التعيين' ||
+    key === 'تحت التوزيع' ||
+    key === 'بدون فصل' ||
+    key === 'غير مسكن'
+  );
+}
+
+/**
+ * Spelling normalization for stage names:
+ * - First attempts to match against existingStages (exact normalized match)
+ * - Then checks common canonical stage aliases ONLY if that canonical name exists in existingStages
+ * - Otherwise preserves the trimmed raw value so missing stages can be detected accurately
+ */
+export function normalizeStageName(raw: string, existingStageNames?: string[]): Stage {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return UNASSIGNED_STAGE_VALUE;
+  if (isUnassignedStageLabel(trimmed)) return trimmed === 'عامة' ? 'عامة' : UNASSIGNED_STAGE_VALUE;
+
+  const key = normalizeStageKey(trimmed);
+
+  // 1. Direct normalized match against existing registered stages
+  if (existingStageNames && existingStageNames.length > 0) {
+    const exactMatch = existingStageNames.find(s => normalizeStageKey(s) === key);
+    if (exactMatch) return exactMatch;
+  }
+
+  // 2. Canonical spelling fallback (only applied if no existing list was supplied, or if canonical name exists in it)
+  let canonical: string | null = null;
+  if (key.includes('حضانه')) canonical = 'حضانة';
+  else if (key.includes('اولى') || key.includes('تانيه') || key.includes('ثانيه')) canonical = 'ابتدائي (أولى وتانية)';
+  else if (key.includes('ثالثه') || key.includes('رابعه')) canonical = 'ابتدائي (ثالثة ورابعة)';
+  else if (key.includes('خامسه') || key.includes('سادسه')) canonical = 'ابتدائي (خامسة وسادسة)';
+  else if (key.includes('اعدادي')) canonical = 'إعدادي';
+  else if (key.includes('ثانوي')) canonical = 'ثانوي';
+  else if (key.includes('جامعي') || key.includes('خريج') || key.includes('شباب')) canonical = 'خريجون وشباب جامعي';
+
+  if (canonical) {
+    if (!existingStageNames || existingStageNames.length === 0) return canonical;
+    const matchCanonical = existingStageNames.find(s => normalizeStageKey(s) === normalizeStageKey(canonical!));
+    if (matchCanonical) return matchCanonical;
+  }
+
+  return trimmed;
+}
+
+/**
+ * Returns unique stage names present in the Excel file that are NOT registered in existingStages
+ */
+export function findMissingStages(
+  rawStageNames: string[],
+  existingStages: { id?: string; name: string }[]
+): string[] {
+  const existingKeys = new Set(existingStages.map(s => normalizeStageKey(s.name)));
+  const seenMissingKeys = new Set<string>();
+  const missing: string[] = [];
+
+  for (const raw of rawStageNames) {
+    const trimmed = (raw || '').trim();
+    if (!trimmed || isUnassignedStageLabel(trimmed)) continue;
+    const key = normalizeStageKey(trimmed);
+    if (!existingKeys.has(key) && !seenMissingKeys.has(key)) {
+      seenMissingKeys.add(key);
+      missing.push(trimmed);
+    }
+  }
+
+  return missing;
 }
 
 /**
@@ -187,7 +275,10 @@ export function exportAttendanceMonthToXLSX(
 /**
  * Parses an Excel (.xlsx / .xls) or CSV file into ParsedChildExcelRow array
  */
-export async function parseExcelOrCsvFile(file: File): Promise<ParsedChildExcelRow[]> {
+export async function parseExcelOrCsvFile(
+  file: File,
+  existingStageNames?: string[]
+): Promise<ParsedChildExcelRow[]> {
   const arrayBuffer = await file.arrayBuffer();
   const workbook = XLSX.read(arrayBuffer, { type: 'array' });
 
@@ -257,9 +348,9 @@ export async function parseExcelOrCsvFile(file: File): Promise<ParsedChildExcelR
       ? 'girl' 
       : 'boy';
 
-    // Stage (Normalized spelling)
+    // Stage (Normalized spelling against registered stages, preserving missing stage names)
     const rawStage = stageCol !== -1 ? String(row[stageCol] || '').trim() : '';
-    const stage = normalizeStageName(rawStage);
+    const stage = normalizeStageName(rawStage, existingStageNames);
 
     // BirthDate
     let birthDate = birthDateCol !== -1 ? String(row[birthDateCol] || '').trim() : '';
@@ -372,3 +463,235 @@ export function downloadExcelTemplate(): void {
   XLSX.utils.book_append_sheet(workbook, worksheet, 'نموذج كشف الأولاد');
   XLSX.writeFile(workbook, 'نموذج_إضافة_مخدومين_جدد.xlsx');
 }
+
+/**
+ * Exports servants directory to an authentic .xlsx spreadsheet
+ */
+export function exportServantsToXLSX(servants: Servant[], label = 'عام'): void {
+  const dataRows = servants.map((s, index) => ({
+    'م': index + 1,
+    'اسم الخادم': s.name,
+    'المرحلة الخدمية': s.assignedStage || UNASSIGNED_STAGE_VALUE,
+    'مراحل إضافية': (s.assignedStages || []).join('، '),
+    'الصفة والدور': s.roleTitle || 'خادم',
+    'رقم التليفون': s.phone || '',
+    'تاريخ الميلاد': s.birthDate || '',
+    'شهر الميلاد': s.birthMonth || '',
+    'المنطقة / السكن': s.area || '',
+    'ملاحظات': s.notes || ''
+  }));
+
+  const worksheet = XLSX.utils.json_to_sheet(dataRows);
+  worksheet['!dir'] = 'rtl';
+  worksheet['!cols'] = [
+    { wch: 5 },
+    { wch: 24 },
+    { wch: 22 },
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 15 },
+    { wch: 14 },
+    { wch: 10 },
+    { wch: 18 },
+    { wch: 28 }
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الخدام');
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const safeLabel = label.replace(/[\/\\?%*:|"<>]/g, '_');
+  XLSX.writeFile(workbook, `كشف_خدام_الكنيسة_${safeLabel}_${todayStr}.xlsx`);
+}
+
+/**
+ * Parses an Excel (.xlsx / .xls) or CSV file into ParsedServantExcelRow array
+ */
+export async function parseServantsExcelFile(
+  file: File,
+  existingStageNames?: string[]
+): Promise<ParsedServantExcelRow[]> {
+  const arrayBuffer = await file.arrayBuffer();
+  const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+
+  const firstSheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheetName];
+  const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+  if (rawData.length < 2) {
+    throw new Error('الملف فارغ أو لا يحتوي على بيانات كافية');
+  }
+
+  let headerIndex = 0;
+  for (let i = 0; i < Math.min(5, rawData.length); i++) {
+    const row = rawData[i];
+    if (
+      row &&
+      row.some(
+        (cell: any) =>
+          typeof cell === 'string' &&
+          (cell.includes('اسم') || cell.includes('خادم') || cell.toLowerCase().includes('name'))
+      )
+    ) {
+      headerIndex = i;
+      break;
+    }
+  }
+
+  const headerRow = rawData[headerIndex].map((c: any) => String(c || '').trim().toLowerCase());
+  const getCol = (...aliases: string[]): number =>
+    headerRow.findIndex(h => aliases.some(alias => h.includes(alias.toLowerCase())));
+
+  const nameCol = getCol('اسم الخادم', 'الاسم', 'الخادم', 'name');
+  const stageCol = getCol('المرحلة الخدمية', 'المرحلة', 'الفصل', 'stage', 'الخدمة');
+  const roleCol = getCol('الصفة', 'الدور', 'المنصب', 'role');
+  const phoneCol = getCol('رقم التليفون', 'التليفون', 'موبايل', 'هاتف', 'phone');
+  const birthDateCol = getCol('تاريخ الميلاد', 'الميلاد', 'birthdate', 'dob');
+  const birthMonthCol = getCol('شهر الميلاد', 'شهر');
+  const areaCol = getCol('المنطقة', 'السكن', 'العنوان', 'area');
+  const notesCol = getCol('ملاحظات', 'notes');
+
+  if (nameCol === -1) {
+    throw new Error('لم يتم التعرف على عمود "اسم الخادم" في ملف الإكسيل. يرجى التأكد من ترويسة الأعمدة.');
+  }
+
+  const parsedList: ParsedServantExcelRow[] = [];
+
+  for (let r = headerIndex + 1; r < rawData.length; r++) {
+    const row = rawData[r];
+    if (!row || row.length === 0) continue;
+
+    const name = String(row[nameCol] || '').trim();
+    if (!name || name.length < 2) continue;
+
+    const rawStage = stageCol !== -1 ? String(row[stageCol] || '').trim() : '';
+    const assignedStage = normalizeStageName(rawStage, existingStageNames);
+
+    const rawRole = roleCol !== -1 ? String(row[roleCol] || '').trim() : '';
+    const roleKey = normalizeStageKey(rawRole);
+    let roleType: ParsedServantExcelRow['roleType'] = 'crew';
+    if (isUnassignedStageLabel(assignedStage)) {
+      roleType = 'general_dock';
+    } else if (roleKey.includes('مساعد')) {
+      roleType = 'first_mate';
+    } else if (roleKey.includes('امين مرحلة') || roleKey.includes('امين فصل') || roleKey.includes('امين')) {
+      roleType = 'captain';
+    } else if (roleKey.includes('عام')) {
+      roleType = 'general_dock';
+    }
+
+    let birthDate = birthDateCol !== -1 ? String(row[birthDateCol] || '').trim() : '';
+    if (/^\d{5}$/.test(birthDate)) {
+      try {
+        const serial = parseInt(birthDate, 10);
+        const jsDate = new Date(Math.round((serial - 25569) * 86400 * 1000));
+        birthDate = jsDate.toISOString().split('T')[0];
+      } catch {
+        // ignore serial conversion failure
+      }
+    }
+
+    const parsedDate = parseBirthDateParts(birthDate, 1);
+    const rawMonth = birthMonthCol !== -1 ? parseInt(String(row[birthMonthCol] || ''), 10) : NaN;
+    const birthMonth = birthDate
+      ? parsedDate.month
+      : !Number.isNaN(rawMonth) && rawMonth >= 1 && rawMonth <= 12
+      ? rawMonth
+      : 1;
+
+    const phone = phoneCol !== -1 ? String(row[phoneCol] || '').trim() : '';
+    const area = areaCol !== -1 ? String(row[areaCol] || '').trim() : '';
+    const notes = notesCol !== -1 ? String(row[notesCol] || '').trim() : '';
+
+    parsedList.push({
+      name,
+      assignedStage,
+      roleType,
+      roleTitle: rawRole || undefined,
+      phone,
+      birthDate: birthDate || '1995-01-01',
+      birthMonth,
+      area: area || undefined,
+      notes: notes || undefined
+    });
+  }
+
+  return parsedList;
+}
+
+/**
+ * Downloads a pre-formatted Excel template for importing servants
+ */
+export function downloadServantsExcelTemplate(): void {
+  const sampleData = [
+    {
+      'اسم الخادم': 'بيتر جرجس فوزي',
+      'المرحلة الخدمية': 'ابتدائي (ثالثة ورابعة)',
+      'الصفة والدور': 'خادم',
+      'رقم التليفون': '01223456789',
+      'تاريخ الميلاد': '1998-04-12',
+      'المنطقة / السكن': 'المعراج العلوي',
+      'ملاحظات': 'مسؤول افتقاد فصل ثالثة'
+    },
+    {
+      'اسم الخادم': 'مارينا هاني نصيف',
+      'المرحلة الخدمية': 'إعدادي',
+      'الصفة والدور': 'مساعد أمين مرحلة',
+      'رقم التليفون': '01009876543',
+      'تاريخ الميلاد': '1996-09-25',
+      'المنطقة / السكن': 'المعراج السفلي',
+      'ملاحظات': ''
+    }
+  ];
+
+  const worksheet = XLSX.utils.json_to_sheet(sampleData);
+  worksheet['!dir'] = 'rtl';
+  worksheet['!cols'] = [
+    { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 15 },
+    { wch: 14 }, { wch: 18 }, { wch: 28 }
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'نموذج كشف الخدام');
+  XLSX.writeFile(workbook, 'نموذج_إضافة_خدام_جدد.xlsx');
+}
+
+/**
+ * Exports supervisors & assistants directory to an authentic .xlsx spreadsheet
+ */
+export function exportSupervisorsToXLSX(supervisors: Supervisor[], label = 'عام'): void {
+  const dataRows = supervisors.map((s, index) => {
+    const isAssistant = Boolean(s.isAssistant || s.roleType === 'assistant_supervisor');
+    return {
+      'م': index + 1,
+      'الاسم': s.name,
+      'الدور / الصفة': isAssistant ? 'مساعد أمين مرحلة' : 'أمين مرحلة',
+      'المرحلة المسئول عنها': s.supervisedStage || s.assignedStage || 'عامة',
+      'رقم التليفون': s.phone || '',
+      'تاريخ الميلاد': s.birthDate || '',
+      'شهر الميلاد': s.birthMonth || '',
+      'المنطقة / السكن': s.area || ''
+    };
+  });
+
+  const worksheet = XLSX.utils.json_to_sheet(dataRows);
+  worksheet['!dir'] = 'rtl';
+  worksheet['!cols'] = [
+    { wch: 5 },
+    { wch: 24 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 15 },
+    { wch: 14 },
+    { wch: 10 },
+    { wch: 18 }
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الأمناء');
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const safeLabel = label.replace(/[\/\\?%*:|"<>]/g, '_');
+  XLSX.writeFile(workbook, `كشف_أمناء_الفصول_والمساعدين_${safeLabel}_${todayStr}.xlsx`);
+}
+

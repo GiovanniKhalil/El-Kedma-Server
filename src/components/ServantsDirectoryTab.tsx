@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Servant, ClassAssignment } from '../types';
 import { MONTHS } from '../data/mockData';
@@ -6,7 +6,7 @@ import {
   Search, ShieldCheck, Plus, Phone, MessageCircle, 
   Edit3, Trash2, Download, Printer, User, BarChart2, Filter, X,
   UserX, CheckCircle2, KeyRound, Crown, Users, Check,
-  Clock, AlertCircle, RefreshCw, Copy
+  Clock, AlertCircle, RefreshCw, Copy, Upload, FileSpreadsheet, Sparkles
 } from 'lucide-react';
 import { PersonAttendanceModal } from './PersonAttendanceModal';
 import { PersonDetailsModal } from './PersonDetailsModal';
@@ -15,14 +15,23 @@ import { getStageBadgeClass } from '../utils/themeColors';
 import { getWhatsAppHref } from '../utils/phoneHelper';
 import { generateRandomTempPassword } from '../utils/cryptoUtils';
 import { calculateExactAge } from '../utils/ageUtils';
+import {
+  exportServantsToXLSX,
+  parseServantsExcelFile,
+  downloadServantsExcelTemplate,
+  findMissingStages,
+  normalizeStageKey,
+  ParsedServantExcelRow,
+  UNASSIGNED_STAGE_VALUE
+} from '../utils/excelService';
 
 export const ServantsDirectoryTab: React.FC<{
   onAddServant: () => void;
   onEditServant: (servant: Servant) => void;
 }> = ({ onAddServant, onEditServant }) => {
   const { 
-    servants, users, deleteServant, selectedStageScope, activeStageName,
-    role, currentUser, stagesList, resetUserTempPassword,
+    servants, users, addServant, deleteServant, selectedStageScope, activeStageName,
+    role, currentUser, stagesList, addStage, resetUserTempPassword,
     moveServantsToGeneralDock, assignServantRole 
   } = useApp();
 
@@ -55,6 +64,18 @@ export const ServantsDirectoryTab: React.FC<{
 
   // Bulk Reallocation Modal State
   const [showBulkResetModal, setShowBulkResetModal] = useState(false);
+
+  // Excel Import State
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importPreviewList, setImportPreviewList] = useState<ParsedServantExcelRow[]>([]);
+  const [importFileName, setImportFileName] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [missingStages, setMissingStages] = useState<string[]>([]);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
+
+  const canCreateStages = role === 'amin_khedma_am' || Boolean(currentUser?.isAdminAssistant);
 
   // Tab filter: all vs assigned vs dock
   const [dockFilterTab, setDockFilterTab] = useState<'all' | 'assigned' | 'dock'>('all');
@@ -148,11 +169,12 @@ export const ServantsDirectoryTab: React.FC<{
   );
 
   const isDockServant = (s: Servant): boolean => {
+    const isUnassigned = (st?: string) => !st || st === 'عامة' || st === 'في انتظار التعيين' || st === 'تحت التوزيع';
     const hasClassAssignment =
-      Boolean(s.assignments && s.assignments.some(a => a.stageName && a.stageName !== 'عامة' && a.stageName !== 'في انتظار التعيين')) ||
-      Boolean(s.assignedStage && s.assignedStage !== 'عامة' && s.assignedStage !== 'في انتظار التعيين');
+      Boolean(s.assignments && s.assignments.some(a => !isUnassigned(a.stageName))) ||
+      !isUnassigned(s.assignedStage);
     if (hasClassAssignment) return false;
-    return s.roleType === 'general_dock' || s.assignedStage === 'عامة' || s.assignedStage === 'في انتظار التعيين' || !s.assignedStage;
+    return s.roleType === 'general_dock' || isUnassigned(s.assignedStage);
   };
 
   const filteredServants = visibleServants.filter(servant => {
@@ -199,25 +221,123 @@ export const ServantsDirectoryTab: React.FC<{
   const dockCount = visibleServants.filter(s => isDockServant(s)).length;
   const assignedCount = visibleServants.length - dockCount;
 
-  const exportToCSV = () => {
-    const headers = ['اسم الخادم', 'المرحلة الخدمية', 'مراحل إضافية', 'رقم التليفون', 'شهر الميلاد', 'الصفة والدور'];
-    const rows = filteredServants.map(s => [
-      `"${s.name}"`,
-      `"${s.assignedStage}"`,
-      `"${(s.assignedStages || []).join('، ')}"`,
-      `"${s.phone}"`,
-      s.birthMonth,
-      `"${s.roleTitle || 'خادم'}"`
-    ]);
+  const exportToExcel = () => {
+    exportServantsToXLSX(filteredServants, stageFilter === 'all' ? 'جميع المراحل' : stageFilter);
+  };
 
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `كشف_خدام_الكنيسة_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const openImportModal = () => {
+    setImportError(null);
+    setImportFileName('');
+    setImportPreviewList([]);
+    setMissingStages([]);
+    setImportProgress(null);
+    setIsImportModalOpen(true);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportFileName(file.name);
+    setImportError(null);
+
+    try {
+      const existingNames = stagesList.map(s => s.name);
+      const parsedRows = await parseServantsExcelFile(file, existingNames);
+      if (parsedRows.length === 0) {
+        setImportError('لم يتم العثور على أي أسماء خدام صالحة في ملف الإكسيل.');
+        return;
+      }
+      const detectedMissing = findMissingStages(
+        parsedRows.map(r => r.assignedStage),
+        stagesList
+      );
+      setImportPreviewList(parsedRows);
+      setMissingStages(detectedMissing);
+      setIsImportModalOpen(true);
+    } catch (err: any) {
+      setImportError('حدث خطأ أثناء قراءة ملف الإكسيل: ' + (err.message || 'تنسيق غير مدعوم'));
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const confirmImport = async (strategy: 'normal' | 'create_stages' | 'unassigned' = 'normal') => {
+    setIsImporting(true);
+    setImportError(null);
+    setImportProgress({ done: 0, total: importPreviewList.length });
+
+    let succeeded = 0;
+    const failedNames: string[] = [];
+
+    try {
+      let rowsToSave = [...importPreviewList];
+
+      if (strategy === 'create_stages' && missingStages.length > 0) {
+        for (const stageName of missingStages) {
+          await addStage(stageName);
+          await new Promise(resolve => setTimeout(resolve, 15));
+        }
+      } else if (strategy === 'unassigned' && missingStages.length > 0) {
+        const missingKeys = new Set(missingStages.map(s => normalizeStageKey(s)));
+        rowsToSave = rowsToSave.map(row =>
+          missingKeys.has(normalizeStageKey(row.assignedStage))
+            ? {
+                ...row,
+                assignedStage: UNASSIGNED_STAGE_VALUE,
+                roleType: 'general_dock',
+                roleTitle: 'في انتظار التعيين'
+              }
+            : row
+        );
+      }
+
+      for (let i = 0; i < rowsToSave.length; i++) {
+        const row = rowsToSave[i];
+        try {
+          await addServant({
+            name: row.name,
+            assignedStage: row.assignedStage,
+            assignedStages: row.assignedStages || [],
+            roleType: row.roleType,
+            roleTitle: row.roleTitle,
+            phone: row.phone,
+            birthDate: row.birthDate,
+            birthMonth: row.birthMonth,
+            area: row.area || '',
+            notes: row.notes || ''
+          });
+          succeeded++;
+        } catch (err) {
+          console.warn('Failed to import servant:', row.name, err);
+          failedNames.push(row.name);
+        }
+        setImportProgress({ done: i + 1, total: rowsToSave.length });
+        if (!row.phone) {
+          await new Promise(resolve => setTimeout(resolve, 15));
+        }
+      }
+
+      const extraNote =
+        strategy === 'create_stages' && missingStages.length > 0
+          ? ` (مع إنشاء ${missingStages.length} فصول جديدة)`
+          : strategy === 'unassigned' && missingStages.length > 0
+          ? ' (تم وضع الفصول الجديدة تحت التوزيع)'
+          : '';
+      const failedNote = failedNames.length > 0 ? ` — تعذر استيراد ${failedNames.length} حساب` : '';
+
+      setUnassignSuccessMsg(`تم استيراد ${succeeded} من ${rowsToSave.length} خادم بنجاح${extraNote}${failedNote}!`);
+      setIsImportModalOpen(false);
+      setImportPreviewList([]);
+      setMissingStages([]);
+      setImportFileName('');
+      setTimeout(() => setUnassignSuccessMsg(null), 7000);
+    } catch (err: any) {
+      setImportError('فشل استيراد البيانات: ' + (err?.message || 'حدث خطأ غير متوقع'));
+    } finally {
+      setIsImporting(false);
+      setImportProgress(null);
+    }
   };
 
   const hasActiveFilters = Boolean(searchQuery.trim()) || stageFilter !== 'all' || birthMonthFilter !== 'all' || dockFilterTab !== 'all';
@@ -226,67 +346,75 @@ export const ServantsDirectoryTab: React.FC<{
     <div className="space-y-3 sm:space-y-4 font-['Cairo',sans-serif]">
       
       {/* Title & Actions Bar */}
-      <div className="bg-white dark:bg-[#1a0a12] p-3 sm:p-4 rounded-2xl border border-amber-200/90 dark:border-[#3e1423] shadow-2xs space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-churchgold-500/15 border border-churchgold-400/40 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400" />
-            </div>
-            <h2 className="text-sm sm:text-base font-black text-slate-950 dark:text-stone-50 truncate">
-              دليل وسجلات خدام الكنيسة
-            </h2>
-            <span className="whitespace-nowrap px-2.5 py-0.5 rounded-lg bg-amber-50 dark:bg-[#2e101d] text-burgundy-950 dark:text-churchgold-300 text-xs font-black border border-amber-300/80 dark:border-[#4d1d2c] shrink-0">
-              {filteredServants.length} خادم
-            </span>
+      <div className="bg-white dark:bg-[#1a0a12] p-3 sm:p-4 rounded-2xl border border-amber-200/90 dark:border-[#3e1423] shadow-2xs space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-churchgold-500/15 border border-churchgold-400/40 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4 h-4 text-churchgold-600 dark:text-churchgold-400" />
           </div>
+          <h2 className="text-sm sm:text-base font-black text-slate-950 dark:text-stone-50 truncate">
+            دليل وسجلات خدام الكنيسة
+          </h2>
+          <span className="whitespace-nowrap px-2.5 py-0.5 rounded-lg bg-amber-50 dark:bg-[#2e101d] text-burgundy-950 dark:text-churchgold-300 text-xs font-black border border-amber-300/80 dark:border-[#4d1d2c] shrink-0">
+            {filteredServants.length} خادم
+          </span>
+        </div>
 
+        {/* Unified Action Buttons Order: Add | Import Excel | Export Excel | Print PDF | Reallocate */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {role === 'amin_khedma_am' && (
             <button
               onClick={onAddServant}
-              className="sm:hidden whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs shadow-xs cursor-pointer border border-churchgold-400/40 shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40 whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>إضافة خادم</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>إضافة خادم جديد</span>
             </button>
           )}
-        </div>
 
-        <div className="hidden sm:flex items-center gap-2">
-          {/* Reallocation Button */}
           {role === 'amin_khedma_am' && (
-            <button
-              onClick={() => setShowBulkResetModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-churchgold-500/30 hover:from-amber-500/30 hover:to-churchgold-500/40 text-burgundy-950 dark:text-churchgold-200 text-xs font-black border border-churchgold-400/50 shadow-2xs transition-all cursor-pointer"
-              title="إعادة توزيع الخدام وتحويلهم إلى صفة خادم عام"
-            >
-              <Users className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400" />
-              <span>إعادة توزيع الخدام (خادم عام)</span>
-            </button>
+            <>
+              <button
+                onClick={openImportModal}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#28131d] hover:bg-amber-100 dark:hover:bg-[#381a28] text-amber-900 dark:text-churchgold-300 text-xs font-bold border border-amber-300/80 dark:border-[#541e33] transition-colors cursor-pointer whitespace-nowrap"
+                title="استيراد كشف خدام من ملف Excel أو تحميل النموذج"
+              >
+                <Upload className="w-3.5 h-3.5 text-amber-700 dark:text-churchgold-400 shrink-0" />
+                <span>استيراد Excel</span>
+              </button>
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept=".xlsx, .xls, .csv, text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+            </>
           )}
 
           <button
-            onClick={exportToCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer"
+            onClick={exportToExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400" />
+            <Download className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
             <span>تصدير Excel</span>
           </button>
 
           <button
             onClick={() => setShowPrintModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#250d18] hover:bg-amber-100/60 dark:hover:bg-[#341121] text-slate-700 dark:text-stone-300 text-xs font-bold border border-amber-200/70 dark:border-[#4d1d2c] transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Printer className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400" />
-            <span>طباعة</span>
+            <Printer className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
+            <span>طباعة PDF</span>
           </button>
 
           {role === 'amin_khedma_am' && (
             <button
-              onClick={onAddServant}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 hover:to-amber-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer border border-churchgold-400/40"
+              onClick={() => setShowBulkResetModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-churchgold-500/30 hover:from-amber-500/30 hover:to-churchgold-500/40 text-burgundy-950 dark:text-churchgold-200 text-xs font-black border border-churchgold-400/50 shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+              title="إعادة توزيع الخدام وتحويلهم إلى صفة خادم عام"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>إضافة خادم جديد</span>
+              <Users className="w-3.5 h-3.5 text-churchgold-600 dark:text-churchgold-400 shrink-0" />
+              <span>إعادة توزيع الخدام</span>
             </button>
           )}
         </div>
@@ -1056,6 +1184,214 @@ export const ServantsDirectoryTab: React.FC<{
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Excel / CSV Import Modal for Servants (with Template Download & Smart Missing-Stage Resolution) */}
+      {isImportModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-[#1a0a12] border border-amber-200/80 dark:border-[#3e1423] rounded-3xl max-w-2xl w-full p-4 sm:p-6 space-y-4 shadow-2xl text-slate-800 dark:text-stone-200 max-h-[90vh] flex flex-col">
+            
+            <div className="flex items-center justify-between pb-3 border-b border-amber-100 dark:border-[#381622]">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="p-2 rounded-xl bg-amber-100 dark:bg-[#341121] text-amber-900 dark:text-churchgold-300 shrink-0">
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-stone-100">استيراد كشف الخدام من Excel</h3>
+                  <p className="text-xs text-slate-500 dark:text-stone-400 truncate">
+                    {importFileName ? `الملف: ${importFileName}` : 'ارفع ملف Excel (.xlsx / .csv) أو حمّل النموذج الفارغ'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => !isImporting && setIsImportModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-stone-200 cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* File picker & template download controls inside modal */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isImporting}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex-1 min-w-[160px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-burgundy-700 to-burgundy-800 hover:from-burgundy-800 hover:to-burgundy-900 disabled:opacity-50 text-white text-xs font-black shadow-xs border border-churchgold-400/30 cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-churchgold-300 shrink-0" />
+                <span>{importFileName ? 'اختيار ملف آخر' : 'اختيار ملف Excel / CSV'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={downloadServantsExcelTemplate}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-300/80 dark:border-emerald-800 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>تحميل النموذج الفارغ</span>
+              </button>
+            </div>
+
+            {importError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{importError}</span>
+              </div>
+            )}
+
+            {importProgress && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-[#2a141d] border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-churchgold-200 flex items-center justify-between gap-2">
+                <span>جاري إنشاء حسابات الخدام وحفظها...</span>
+                <span className="font-mono tabular-nums">
+                  {importProgress.done} / {importProgress.total}
+                </span>
+              </div>
+            )}
+
+            {importPreviewList.length > 0 ? (
+              <>
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+                  <span>تم العثور على {importPreviewList.length} خادم جاهزين للاستيراد.</span>
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    سيتم إنشاء حساب مبدئي لكل خادم تلقائياً
+                  </span>
+                </div>
+
+                {/* Smart Missing Stages Alert & 2-Choice Resolution */}
+                {missingStages.length > 0 && (
+                  <div className="p-3.5 bg-amber-50 dark:bg-[#2a141d] border border-amber-300 dark:border-amber-700/80 rounded-2xl space-y-2.5">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div className="space-y-1 text-xs">
+                        <div className="font-black text-amber-950 dark:text-churchgold-200">
+                          تم اكتشاف {missingStages.length} فصول/مراحل غير مسجلة في النظام:
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {missingStages.map(st => (
+                            <span
+                              key={st}
+                              className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#1a0a12] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-churchgold-300 font-bold text-[11px]"
+                            >
+                              {st}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-amber-800 dark:text-stone-300 pt-0.5">
+                          اختر كيف تريد استيراد هؤلاء الخدام قبل الحفظ:
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isImporting || !canCreateStages}
+                        onClick={() => confirmImport('create_stages')}
+                        className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-sm cursor-pointer transition-all flex items-center justify-center gap-1.5 text-center"
+                      >
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>إنشاء الفصول الجديدة تلقائياً</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isImporting}
+                        onClick={() => confirmImport('unassigned')}
+                        className="px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black text-xs shadow-sm cursor-pointer transition-all flex items-center justify-center gap-1.5 text-center"
+                      >
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>الاستيراد كـ &quot;تحت التوزيع&quot;</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="overflow-y-auto max-h-60 border border-amber-200/60 dark:border-[#4d1d2c] rounded-2xl p-2 space-y-2 bg-stone-50/50 dark:bg-[#14060d]">
+                  {importPreviewList.map((s, i) => {
+                    const isStageMissing = missingStages.some(
+                      ms => normalizeStageKey(ms) === normalizeStageKey(s.assignedStage)
+                    );
+                    return (
+                      <div
+                        key={i}
+                        className="p-3 bg-white dark:bg-[#1c0812] rounded-xl border border-amber-200/60 dark:border-[#381422] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-6 h-6 rounded-lg bg-amber-100 dark:bg-[#341121] text-burgundy-900 dark:text-churchgold-300 font-mono font-black text-xs flex items-center justify-center shrink-0">
+                            {i + 1}
+                          </span>
+                          <div>
+                            <div className="font-black text-sm text-slate-900 dark:text-stone-100">
+                              {s.name}
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-stone-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span>
+                                المرحلة:{' '}
+                                <strong className={isStageMissing ? 'text-amber-700 dark:text-amber-400' : 'text-burgundy-800 dark:text-churchgold-300'}>
+                                  {s.assignedStage === UNASSIGNED_STAGE_VALUE ? 'تحت التوزيع' : s.assignedStage}
+                                </strong>
+                              </span>
+                              {isStageMissing && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                                  فصل جديد
+                                </span>
+                              )}
+                              {s.roleTitle && <span>• {s.roleTitle}</span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        {s.phone && (
+                          <span className="font-mono font-bold text-xs text-slate-800 dark:text-stone-200" dir="ltr">
+                            📞 {s.phone}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div className="p-6 text-center rounded-2xl border-2 border-dashed border-amber-200 dark:border-[#4d1d2c] bg-stone-50/70 dark:bg-[#14060d] space-y-2">
+                <FileSpreadsheet className="w-10 h-10 mx-auto text-emerald-600/70" />
+                <p className="text-xs font-bold text-slate-700 dark:text-stone-300">
+                  اختر ملف Excel لمعاينة بيانات الخدام واكتشاف أي فصول جديدة تلقائياً.
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-amber-100 dark:border-[#381622]">
+              <button
+                type="button"
+                disabled={isImporting}
+                onClick={() => setIsImportModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-[#250d18] text-slate-700 dark:text-stone-300 font-bold text-xs hover:bg-stone-200 cursor-pointer"
+              >
+                إغلاق
+              </button>
+              {importPreviewList.length > 0 && missingStages.length === 0 && (
+                <button
+                  type="button"
+                  disabled={isImporting}
+                  onClick={() => confirmImport('normal')}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-md cursor-pointer transition-all flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isImporting ? 'جاري الاستيراد...' : `تأكيد استيراد ${importPreviewList.length} خادم`}</span>
+                </button>
+              )}
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {importError && !isImportModalOpen && (
+        <div className="fixed bottom-5 left-5 z-50 p-3.5 bg-rose-800 text-white rounded-2xl shadow-xl flex items-center gap-2 text-xs font-bold animate-in slide-in-from-bottom duration-200">
+          <AlertCircle className="w-4 h-4 text-rose-300 shrink-0" />
+          <span>{importError}</span>
+          <button onClick={() => setImportError(null)} className="mr-2 text-rose-200 hover:text-white">✕</button>
         </div>
       )}
 

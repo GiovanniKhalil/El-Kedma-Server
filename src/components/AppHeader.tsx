@@ -133,35 +133,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
         </div>
 
-        {/* Center Quick Switcher for Attendance */}
-        <div className="hidden lg:flex items-center gap-1 bg-stone-100/80 dark:bg-[#200a14] p-1 rounded-2xl border border-amber-200/70 dark:border-[#381321] text-xs shadow-2xs">
-          <button
-            onClick={() => setActiveTab('children_attendance')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-              activeTab === 'children_attendance'
-                ? 'bg-burgundy-900 text-white shadow-xs'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-white/50'
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5 text-churchgold-400" />
-            <span>حضور الأولاد</span>
-          </button>
-
-          {role !== 'khadem' && role !== 'general_dock' && (
-            <button
-              onClick={() => setActiveTab('servants_attendance')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-                activeTab === 'servants_attendance'
-                  ? 'bg-emerald-800 text-white shadow-xs'
-                  : 'text-stone-600 dark:text-stone-300 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-white/50'
-              }`}
-            >
-              <CalendarCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>تسجيل حضور الخدام</span>
-            </button>
-          )}
-        </div>
-
         {/* Right Side (in RTL): Multi-Class Context Switcher + Birthday alert + Theme Toggle + User Avatar */}
         <div className="flex items-center gap-2">
           

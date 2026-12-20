@@ -316,7 +316,7 @@ export const HomeTab: React.FC<{
             <button
               type="button"
               onClick={() => setActiveTab('children_attendance')}
-              className="w-full py-2.5 bg-gradient-to-r from-emerald-700 to-emerald-800 hover:from-emerald-800 hover:to-emerald-900 border border-emerald-500/30 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-white cursor-pointer shadow-md whitespace-nowrap"
+              className="w-full py-2.5 bg-gradient-to-r from-emerald-700 to-emerald-800 hover:from-emerald-800 hover:to-emerald-900 border border-emerald-400/35 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-white cursor-pointer shadow-md whitespace-nowrap"
             >
               <span className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse shrink-0"></span>
@@ -329,27 +329,29 @@ export const HomeTab: React.FC<{
               <button
                 type="button"
                 onClick={() => setActiveTab('servants_attendance')}
-                className="w-full py-2.5 bg-white/10 hover:bg-white/15 border border-churchgold-400/20 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-stone-100 cursor-pointer whitespace-nowrap"
+                className="w-full py-2.5 bg-gradient-to-r from-blue-800 to-indigo-900 hover:from-blue-900 hover:to-indigo-950 border border-blue-400/35 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-white cursor-pointer shadow-md whitespace-nowrap"
               >
                 <span className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-churchgold-400 shrink-0"></span>
+                  <span className="w-2 h-2 rounded-full bg-blue-300 shrink-0"></span>
                   <span>حضور الخدام</span>
                 </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-churchgold-300 shrink-0" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-blue-200 shrink-0" />
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('children_directory')}
-              className="w-full py-2.5 bg-white/10 hover:bg-white/15 border border-churchgold-400/20 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-stone-100 cursor-pointer whitespace-nowrap"
-            >
-              <span className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
-                <span>سجل المخدومين</span>
-              </span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-churchgold-300 shrink-0" />
-            </button>
+            {(role === 'amin_khedma_am' || Boolean(currentUser?.isAdminAssistant) || Boolean(currentUser?.canManageSupervisors)) && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('supervisors_attendance')}
+                className="w-full py-2.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 border border-churchgold-300/45 rounded-2xl flex items-center justify-between px-4 transition-all text-xs sm:text-sm font-black text-white cursor-pointer shadow-md whitespace-nowrap"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-200 shrink-0"></span>
+                  <span>حضور الأمناء</span>
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-amber-100 shrink-0" />
+              </button>
+            )}
           </div>
         </div>
 
