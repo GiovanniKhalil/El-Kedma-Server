@@ -29,9 +29,11 @@ import {
   deleteMakhdoomFromFirestore,
   batchAddMakhdomeenToFirestore,
   batchUpdateMakhdomeenStagesInFirestore,
+  batchMergeMakhdomeenInFirestore,
   addUserToFirestore,
   updateUserInFirestore,
   batchUpdateUsersInFirestore,
+  batchMergeUsersInFirestore,
   deleteUserFromFirestore,
   saveAttendanceToFirestore,
   batchSaveAttendanceToFirestore,
@@ -59,7 +61,8 @@ import {
   resolveAuthEmailViaAlias,
   syncUserLoginAliases,
   migrateUserAuthUidInFirestore,
-  wipeAllDatabaseFromFirestore
+  wipeAllDatabaseFromFirestore,
+  type FirestoreUser
 } from '../services/firestoreService';
 import {
   auth,
@@ -187,11 +190,19 @@ interface AppContextType {
   // Children Actions
   addChild: (child: Omit<Child, 'id' | 'createdAt'>) => Promise<void>;
   batchAddChildren: (children: Omit<Child, 'id' | 'createdAt'>[]) => Promise<void>;
+  batchMergeChildren: (
+    creates: Omit<Child, 'id' | 'createdAt'>[],
+    updates: { id: string; data: Partial<Child> }[]
+  ) => Promise<void>;
   updateChild: (id: string, child: Partial<Child>) => Promise<void>;
   deleteChild: (id: string) => Promise<void>;
 
   // Servants Actions
   addServant: (servant: Omit<Servant, 'id' | 'createdAt'>) => Promise<void>;
+  batchMergeServants: (
+    creates: (Omit<Servant, 'id' | 'createdAt'> & { username?: string; tempPassword?: string })[],
+    updates: { id: string; data: Partial<Servant> }[]
+  ) => Promise<{ name: string; username: string; tempPassword: string }[]>;
   updateServant: (id: string, servant: Partial<Servant>) => Promise<void>;
   deleteServant: (id: string) => Promise<void>;
 
@@ -2632,6 +2643,101 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     }
   };
 
+  const batchMergeChildren = async (
+    creates: Omit<Child, 'id' | 'createdAt'>[],
+    updates: { id: string; data: Partial<Child> }[]
+  ) => {
+    const canModifyStage = currentUserRef.current?.canAssignMakhdomeen !== false;
+    const timestamp = Date.now();
+    const createdAt = new Date().toISOString().split('T')[0];
+
+    const newChildren: Child[] = creates.map((cd, index) => {
+      const stg = resolveStageItem(cd.stage, stagesListRef.current);
+      return {
+        ...cd,
+        stageId: stg?.id || cd.stageId || cd.stage,
+        id: `c_${timestamp}_${index}`,
+        createdAt
+      };
+    });
+
+    const sanitizedUpdates = updates.map(u => {
+      const patch = { ...u.data };
+      if (!canModifyStage) {
+        delete patch.stage;
+        delete patch.stageId;
+        delete patch.secondaryStages;
+      }
+      return { id: u.id, data: patch };
+    });
+
+    const firestoreCreates = newChildren.map(c => ({
+      id: c.id,
+      fullName: c.name,
+      birthDate: c.birthDate || '',
+      stage: c.stage,
+      stageId: c.stageId,
+      secondaryStages: c.secondaryStages || [],
+      classGroup: c.stage,
+      points: 10,
+      age: c.age,
+      gender: c.gender,
+      area: c.area || '',
+      address: c.address || '',
+      confessionFather: c.confessionFather || '',
+      notes: c.notes || '',
+      phone: c.phone || '',
+      parentName: c.parentName || '',
+      parentRelation: c.parentRelation || 'الأب',
+      parentPhone: c.parentPhone || '',
+      parentJob: c.parentJob || '',
+      parent2Name: c.parent2Name || '',
+      parent2Relation: c.parent2Relation || '',
+      parent2Phone: c.parent2Phone || '',
+      parent2Job: c.parent2Job || '',
+      createdAt
+    }));
+
+    const firestoreUpdates = sanitizedUpdates.map(u => {
+      const d: Record<string, any> = {};
+      if (u.data.name !== undefined) d.fullName = u.data.name;
+      if (u.data.birthDate !== undefined) d.birthDate = u.data.birthDate;
+      if (u.data.stage !== undefined) {
+        d.stage = u.data.stage;
+        d.classGroup = u.data.stage;
+        const stg = resolveStageItem(u.data.stage, stagesListRef.current);
+        if (stg) d.stageId = stg.id;
+      }
+      if (u.data.age !== undefined) d.age = u.data.age;
+      if (u.data.gender !== undefined) d.gender = u.data.gender;
+      if (u.data.area !== undefined) d.area = u.data.area;
+      if (u.data.address !== undefined) d.address = u.data.address;
+      if (u.data.confessionFather !== undefined) d.confessionFather = u.data.confessionFather;
+      if (u.data.notes !== undefined) d.notes = u.data.notes;
+      if (u.data.phone !== undefined) d.phone = u.data.phone;
+      if (u.data.parentName !== undefined) d.parentName = u.data.parentName;
+      if (u.data.parentRelation !== undefined) d.parentRelation = u.data.parentRelation;
+      if (u.data.parentPhone !== undefined) d.parentPhone = u.data.parentPhone;
+      if (u.data.parentJob !== undefined) d.parentJob = u.data.parentJob;
+      if (u.data.parent2Name !== undefined) d.parent2Name = u.data.parent2Name;
+      if (u.data.parent2Relation !== undefined) d.parent2Relation = u.data.parent2Relation;
+      if (u.data.parent2Phone !== undefined) d.parent2Phone = u.data.parent2Phone;
+      if (u.data.parent2Job !== undefined) d.parent2Job = u.data.parent2Job;
+      return { id: u.id, data: d };
+    });
+
+    await batchMergeMakhdomeenInFirestore(firestoreCreates, firestoreUpdates);
+
+    const updateMap = new Map(sanitizedUpdates.map(u => [u.id, u.data]));
+    setChildren(prev => {
+      const merged = prev.map(item => {
+        const patch = updateMap.get(item.id);
+        return patch ? { ...item, ...patch } : item;
+      });
+      return newChildren.length > 0 ? [...newChildren, ...merged] : merged;
+    });
+  };
+
   const updateChild = async (id: string, childData: Partial<Child>) => {
     // Respect canAssignMakhdomeen restriction
     const canModifyStage = currentUserRef.current?.canAssignMakhdomeen !== false;
@@ -2771,6 +2877,133 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     } catch (err) {
       console.warn('Failed to sync added servant to Firestore:', err);
     }
+  };
+
+  const batchMergeServants = async (
+    creates: (Omit<Servant, 'id' | 'createdAt'> & { username?: string; tempPassword?: string })[],
+    updates: { id: string; data: Partial<Servant> }[]
+  ): Promise<{ name: string; username: string; tempPassword: string }[]> => {
+    const timestamp = Date.now();
+    const createdAtDate = new Date().toISOString().split('T')[0];
+    const nowIso = new Date().toISOString();
+
+    const createdCredentials: { name: string; username: string; tempPassword: string }[] = [];
+    const newServants: Servant[] = [];
+    const firestoreUserCreates: FirestoreUser[] = [];
+    const aliasEntries: { authEmail: string; username?: string; phone?: string }[] = [];
+
+    for (let i = 0; i < creates.length; i++) {
+      const sd = creates[i];
+      const stage = sd.assignedStage || 'في انتظار التعيين';
+      const isPending = stage === 'في انتظار التعيين';
+      const isDock = stage === 'عامة' || sd.roleType === 'general_dock';
+      const userRole: Role =
+        sd.roleType === 'captain'
+          ? 'amin_fasl'
+          : sd.roleType === 'first_mate'
+          ? 'mosaed_amin'
+          : isDock
+          ? 'general_dock'
+          : 'khadem';
+
+      const cleanUsername = (sd.username || `srv_${timestamp}_${i}`).trim();
+      const rawTempPass = (sd.tempPassword || `Srv${Math.floor(1000 + Math.random() * 9000)}`).trim();
+      const authEmail = generateUniqueInternalAuthEmail();
+      const passwordHash = await hashPassword(rawTempPass);
+      const provisionedUid = await provisionFirebaseAuthUser(authEmail, rawTempPass);
+      const newId = provisionedUid || `s_${timestamp}_${i}`;
+
+      const assignments = buildAssignmentsForUser(
+        {
+          role: userRole,
+          assignedStage: stage,
+          assignedStages: sd.assignedStages,
+          assignments: sd.assignments
+        },
+        stagesListRef.current
+      );
+
+      const roleType = sd.roleType || ((isPending || isDock) ? 'general_dock' : 'crew');
+      const roleTitle =
+        sd.roleTitle ||
+        (isPending ? 'في انتظار التعيين' : isDock ? 'خادم عام' : `خادم مرحلة (${stage})`);
+
+      const { username: _u, tempPassword: _p, ...servantFields } = sd;
+      newServants.push({
+        ...servantFields,
+        id: newId,
+        assignedStage: stage,
+        assignments,
+        roleType,
+        roleTitle,
+        createdAt: createdAtDate
+      });
+
+      firestoreUserCreates.push({
+        uid: newId,
+        username: cleanUsername,
+        authEmail,
+        passwordHash,
+        fullName: sd.name,
+        phone: sd.phone || '',
+        role: userRole,
+        assignedClass: stage,
+        assignedStage: stage,
+        assignedStages: assignments.slice(1).map(a => a.stageName),
+        assignments,
+        isFirstLogin: true,
+        mustChangePassword: true,
+        isTempPassword: true,
+        birthDate: sd.birthDate || '',
+        job: sd.job || '',
+        confessionFather: sd.confessionFather || '',
+        area: sd.area || '',
+        notes: sd.notes || '',
+        createdAt: nowIso
+      });
+
+      const realPhone = sd.phone && sd.phone !== '01000000000' ? sd.phone : '';
+      aliasEntries.push({
+        authEmail,
+        username: cleanUsername,
+        phone: realPhone || undefined
+      });
+
+      createdCredentials.push({
+        name: sd.name,
+        username: cleanUsername,
+        tempPassword: rawTempPass
+      });
+    }
+
+    const firestoreUserUpdates: { id: string; data: Partial<FirestoreUser> & Record<string, any> }[] = updates.map(u => {
+      const data: Partial<FirestoreUser> & Record<string, any> = {};
+      if (u.data.name !== undefined) data.fullName = u.data.name;
+      if (u.data.phone !== undefined) data.phone = u.data.phone;
+      if (u.data.area !== undefined) data.area = u.data.area;
+      if (u.data.birthDate !== undefined) data.birthDate = u.data.birthDate;
+      if (u.data.job !== undefined) data.job = u.data.job;
+      if (u.data.confessionFather !== undefined) data.confessionFather = u.data.confessionFather;
+      if (u.data.notes !== undefined) data.notes = u.data.notes;
+      if (u.data.assignedStage !== undefined) {
+        data.assignedStage = u.data.assignedStage;
+        data.assignedClass = u.data.assignedStage;
+      }
+      return { id: u.id, data };
+    });
+
+    await batchMergeUsersInFirestore(firestoreUserCreates, firestoreUserUpdates, aliasEntries);
+
+    const updateMap = new Map(updates.map(u => [u.id, u.data]));
+    setServants(prev => {
+      const merged = prev.map(item => {
+        const patch = updateMap.get(item.id);
+        return patch ? { ...item, ...patch } : item;
+      });
+      return newServants.length > 0 ? [...newServants, ...merged] : merged;
+    });
+
+    return createdCredentials;
   };
 
   const updateServant = async (id: string, servantData: Partial<Servant>) => {
@@ -3773,9 +4006,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         attendance,
         addChild,
         batchAddChildren,
+        batchMergeChildren,
         updateChild,
         deleteChild,
         addServant,
+        batchMergeServants,
         updateServant,
         deleteServant,
         addSupervisor,

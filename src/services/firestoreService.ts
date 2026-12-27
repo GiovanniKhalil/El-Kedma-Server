@@ -489,6 +489,36 @@ export async function batchUpdateMakhdomeenStagesInFirestore(
   }
 }
 
+export async function batchMergeMakhdomeenInFirestore(
+  creates: (FirestoreMakhdoom & { id: string })[],
+  updates: { id: string; data: Partial<FirestoreMakhdoom> }[]
+): Promise<void> {
+  const ops: Array<{ type: 'create' | 'update'; id: string; data: Record<string, any> }> = [
+    ...creates.map(({ id, ...data }) => ({ type: 'create' as const, id, data: stripUndefined(data) })),
+    ...updates.map((u) => ({ type: 'update' as const, id: u.id, data: stripUndefined(u.data as Record<string, any>) })),
+  ];
+  if (ops.length === 0) return;
+  try {
+    const CHUNK = 400;
+    for (let i = 0; i < ops.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      const slice = ops.slice(i, i + CHUNK);
+      slice.forEach((op) => {
+        const docRef = doc(db, COLLECTIONS.MAKHDOMEEN, op.id);
+        if (op.type === 'create') {
+          batch.set(docRef, op.data);
+        } else if (Object.keys(op.data).length > 0) {
+          batch.set(docRef, op.data, { merge: true });
+        }
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.MAKHDOMEEN);
+    throw error;
+  }
+}
+
 // --- Users (Canonical Single Document Keyed by uid, Strict Case-Sensitive Username) ---
 export async function getUserFromFirestore(uidOrIdentifier: string): Promise<FirestoreUser | null> {
   const cleanId = uidOrIdentifier.trim();
@@ -613,6 +643,86 @@ export async function batchUpdateUsersInFirestore(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, COLLECTIONS.USERS);
+    throw error;
+  }
+}
+
+export async function batchMergeUsersInFirestore(
+  creates: FirestoreUser[],
+  updates: { id: string; data: Partial<FirestoreUser> & Record<string, any> }[],
+  aliasEntries: { authEmail: string; username?: string; phone?: string }[] = []
+): Promise<void> {
+  const now = new Date().toISOString();
+  type BatchOp =
+    | { kind: 'user_create'; uid: string; payload: Record<string, any> }
+    | { kind: 'user_update'; uid: string; payload: Record<string, any> }
+    | { kind: 'alias'; aliasId: string; authEmail: string };
+
+  const ops: BatchOp[] = [];
+
+  for (const user of creates) {
+    const uid = (user.uid || `u_${Date.now()}`).trim();
+    ops.push({
+      kind: 'user_create',
+      uid,
+      payload: stripUndefined({
+        ...user,
+        uid,
+        username: (user.username || uid).trim(),
+        updatedAt: now,
+      }),
+    });
+  }
+
+  for (const upd of updates) {
+    const cleanId = upd.id.trim();
+    const sanitized = sanitizeFirestoreUpdatePayload(upd.data, {
+      allowPasswordHash: typeof upd.data.passwordHash === 'string' && upd.data.passwordHash.length >= 16,
+    });
+    if (sanitized.assignedStage && !sanitized.assignedClass) {
+      sanitized.assignedClass = sanitized.assignedStage;
+    }
+    if (sanitized.assignedClass && !sanitized.assignedStage) {
+      sanitized.assignedStage = sanitized.assignedClass;
+    }
+    if (Object.keys(sanitized).length > 0) {
+      ops.push({
+        kind: 'user_update',
+        uid: cleanId,
+        payload: { ...sanitized, uid: cleanId, updatedAt: now },
+      });
+    }
+  }
+
+  for (const entry of aliasEntries) {
+    const cleanEmail = (entry.authEmail || '').trim().toLowerCase();
+    if (!cleanEmail) continue;
+    const uAlias = entry.username ? toLoginAliasId('u', entry.username) : '';
+    const pAlias = entry.phone ? toLoginAliasId('p', entry.phone) : '';
+    if (uAlias) ops.push({ kind: 'alias', aliasId: uAlias, authEmail: cleanEmail });
+    if (pAlias) ops.push({ kind: 'alias', aliasId: pAlias, authEmail: cleanEmail });
+  }
+
+  if (ops.length === 0) return;
+
+  try {
+    const CHUNK = 400;
+    for (let i = 0; i < ops.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      const slice = ops.slice(i, i + CHUNK);
+      slice.forEach((op) => {
+        if (op.kind === 'user_create') {
+          batch.set(doc(db, COLLECTIONS.USERS, op.uid), op.payload, { merge: true });
+        } else if (op.kind === 'user_update') {
+          batch.set(doc(db, COLLECTIONS.USERS, op.uid), op.payload, { merge: true });
+        } else {
+          batch.set(doc(db, COLLECTIONS.LOGIN_ALIASES, op.aliasId), { authEmail: op.authEmail });
+        }
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.USERS);
     throw error;
   }
 }
