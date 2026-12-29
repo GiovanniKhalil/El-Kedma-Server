@@ -8,6 +8,7 @@
 import * as XLSX from 'xlsx';
 import { AppUser, Child, Servant, Stage } from '../types';
 import { calculateExactAge, parseBirthDateParts } from './ageUtils';
+import { formatLocalIsoDate } from './dateUtils';
 import { generateRandomTempPassword } from './cryptoUtils';
 import {
   isUnassignedStageLabel,
@@ -190,7 +191,7 @@ export function isPlaceholderOrEmpty(
 function parseFlexibleDate(raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return '';
   if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
-    return raw.toISOString().split('T')[0];
+    return formatLocalIsoDate(raw);
   }
   const str = normalizeArabicDigits(String(raw)).trim();
   if (!str) return '';
@@ -201,7 +202,7 @@ function parseFlexibleDate(raw: unknown): string {
     if (serial > 1000 && serial < 100000) {
       const jsDate = new Date(Math.round((serial - 25569) * 86400 * 1000));
       if (!Number.isNaN(jsDate.getTime())) {
-        return jsDate.toISOString().split('T')[0];
+        return formatLocalIsoDate(jsDate);
       }
     }
   }

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { updateFirebaseUserPassword, formatSafeFirebasePass } from '../firebase';
 import { ShieldAlert, KeyRound, Eye, EyeOff, CheckCircle2, Lock, LogOut } from 'lucide-react';
 
 export const ForcePasswordChangeModal: React.FC = () => {
@@ -21,8 +20,8 @@ export const ForcePasswordChangeModal: React.FC = () => {
     setError(null);
 
     const cleanPass = newPassword.trim();
-    if (cleanPass.length < 4) {
-      setError('كلمة المرور يجب أن تكون 4 خانات على الأقل لضمان الأمان');
+    if (cleanPass.length < 6) {
+      setError('كلمة المرور يجب أن تكون 6 خانات على الأقل لضمان الأمان');
       return;
     }
 
@@ -33,16 +32,8 @@ export const ForcePasswordChangeModal: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      // 1. Update Firebase Auth password if authenticated
-      try {
-        await updateFirebaseUserPassword(formatSafeFirebasePass(cleanPass));
-      } catch (authErr: any) {
-        console.warn('Firebase Auth update password notice:', authErr.message);
-      }
-
-      // 2. Update Firestore and Context state: isFirstLogin = false
+      // Atomic update: updates Firebase Auth first, then Firestore, then local session
       await changePassword(currentUser.id, cleanPass);
-
       setSuccess(true);
     } catch (err: any) {
       setError(err.message || 'حدث خطأ أثناء تحديث كلمة المرور');

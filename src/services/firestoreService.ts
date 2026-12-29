@@ -220,8 +220,11 @@ async function commitChunkedDeletes(refs: DocumentReference[]): Promise<void> {
 // 2. Real-Time Listeners (Read)
 // ============================================================================
 
+export type FirestoreListenerErrorHandler = (error: unknown, collectionName: string) => void;
+
 export function listenToMakhdomeen(
-  callback: (makhdomeen: (FirestoreMakhdoom & { id: string })[]) => void
+  callback: (makhdomeen: (FirestoreMakhdoom & { id: string })[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.MAKHDOMEEN);
   return onSnapshot(
@@ -239,12 +242,14 @@ export function listenToMakhdomeen(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.MAKHDOMEEN);
+      onError?.(error, COLLECTIONS.MAKHDOMEEN);
     }
   );
 }
 
 export function listenToUsers(
-  callback: (users: (FirestoreUser & { id: string })[]) => void
+  callback: (users: (FirestoreUser & { id: string })[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.USERS);
   return onSnapshot(
@@ -263,12 +268,14 @@ export function listenToUsers(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.USERS);
+      onError?.(error, COLLECTIONS.USERS);
     }
   );
 }
 
 export function listenToAttendance(
-  callback: (attendance: (FirestoreAttendance & { id: string })[]) => void
+  callback: (attendance: (FirestoreAttendance & { id: string })[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.ATTENDANCE);
   return onSnapshot(
@@ -286,12 +293,14 @@ export function listenToAttendance(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.ATTENDANCE);
+      onError?.(error, COLLECTIONS.ATTENDANCE);
     }
   );
 }
 
 export function listenToLibrary(
-  callback: (books: (FirestoreLibraryBook & { id: string })[]) => void
+  callback: (books: (FirestoreLibraryBook & { id: string })[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.LIBRARY);
   return onSnapshot(
@@ -309,12 +318,14 @@ export function listenToLibrary(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.LIBRARY);
+      onError?.(error, COLLECTIONS.LIBRARY);
     }
   );
 }
 
 export function listenToAnnouncements(
-  callback: (announcements: (FirestoreAnnouncement & { id: string })[]) => void
+  callback: (announcements: (FirestoreAnnouncement & { id: string })[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.ANNOUNCEMENTS);
   return onSnapshot(
@@ -332,12 +343,14 @@ export function listenToAnnouncements(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.ANNOUNCEMENTS);
+      onError?.(error, COLLECTIONS.ANNOUNCEMENTS);
     }
   );
 }
 
 export function listenToSeasonalEvents(
-  callback: (events: (FirestoreSeasonalEvent & { id: string })[]) => void
+  callback: (events: (FirestoreSeasonalEvent & { id: string })[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.SEASONAL_EVENTS);
   return onSnapshot(
@@ -355,12 +368,14 @@ export function listenToSeasonalEvents(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.SEASONAL_EVENTS);
+      onError?.(error, COLLECTIONS.SEASONAL_EVENTS);
     }
   );
 }
 
 export function listenToStages(
-  callback: (stages: FirestoreStage[]) => void
+  callback: (stages: FirestoreStage[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.STAGES);
   return onSnapshot(
@@ -378,12 +393,14 @@ export function listenToStages(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.STAGES);
+      onError?.(error, COLLECTIONS.STAGES);
     }
   );
 }
 
 export function listenToPendingRegistrations(
-  callback: (registrations: (FirestorePendingRegistration & { id: string })[]) => void
+  callback: (registrations: (FirestorePendingRegistration & { id: string })[]) => void,
+  onError?: FirestoreListenerErrorHandler
 ) {
   const colRef = collection(db, COLLECTIONS.PENDING_REGISTRATIONS);
   return onSnapshot(
@@ -401,6 +418,7 @@ export function listenToPendingRegistrations(
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, COLLECTIONS.PENDING_REGISTRATIONS);
+      onError?.(error, COLLECTIONS.PENDING_REGISTRATIONS);
     }
   );
 }
@@ -456,14 +474,18 @@ export async function deleteMakhdoomFromFirestore(id: string): Promise<void> {
 export async function batchAddMakhdomeenToFirestore(
   makhdomeen: (FirestoreMakhdoom & { id: string })[]
 ): Promise<void> {
+  if (makhdomeen.length === 0) return;
   try {
-    const batch = writeBatch(db);
-    makhdomeen.forEach((m) => {
-      const docRef = doc(db, COLLECTIONS.MAKHDOMEEN, m.id);
-      const { id, ...data } = m;
-      batch.set(docRef, stripUndefined(data));
-    });
-    await batch.commit();
+    const CHUNK = 400;
+    for (let i = 0; i < makhdomeen.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      makhdomeen.slice(i, i + CHUNK).forEach((m) => {
+        const docRef = doc(db, COLLECTIONS.MAKHDOMEEN, m.id);
+        const { id, ...data } = m;
+        batch.set(docRef, stripUndefined(data));
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.MAKHDOMEEN);
     throw error;
@@ -475,14 +497,17 @@ export async function batchUpdateMakhdomeenStagesInFirestore(
 ): Promise<void> {
   if (updates.length === 0) return;
   try {
-    const batch = writeBatch(db);
-    updates.forEach((u) => {
-      const docRef = doc(db, COLLECTIONS.MAKHDOMEEN, u.id);
-      const patch: Record<string, any> = { stage: u.stage };
-      if (u.stageId) patch.stageId = u.stageId;
-      batch.update(docRef, patch);
-    });
-    await batch.commit();
+    const CHUNK = 400;
+    for (let i = 0; i < updates.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      updates.slice(i, i + CHUNK).forEach((u) => {
+        const docRef = doc(db, COLLECTIONS.MAKHDOMEEN, u.id);
+        const patch: Record<string, any> = { stage: u.stage };
+        if (u.stageId) patch.stageId = u.stageId;
+        batch.update(docRef, patch);
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, COLLECTIONS.MAKHDOMEEN);
     throw error;
@@ -630,17 +655,20 @@ export async function batchUpdateUsersInFirestore(
 ): Promise<void> {
   if (updates.length === 0) return;
   try {
-    const batch = writeBatch(db);
+    const CHUNK = 400;
     const now = new Date().toISOString();
-    updates.forEach(({ id, data }) => {
-      const cleanId = id.trim();
-      const docRef = doc(db, COLLECTIONS.USERS, cleanId);
-      const sanitized = sanitizeFirestoreUpdatePayload(data, {
-        allowPasswordHash: typeof data.passwordHash === 'string' && data.passwordHash.length >= 16,
+    for (let i = 0; i < updates.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      updates.slice(i, i + CHUNK).forEach(({ id, data }) => {
+        const cleanId = id.trim();
+        const docRef = doc(db, COLLECTIONS.USERS, cleanId);
+        const sanitized = sanitizeFirestoreUpdatePayload(data, {
+          allowPasswordHash: typeof data.passwordHash === 'string' && data.passwordHash.length >= 16,
+        });
+        batch.set(docRef, { ...sanitized, updatedAt: now }, { merge: true });
       });
-      batch.set(docRef, { ...sanitized, updatedAt: now }, { merge: true });
-    });
-    await batch.commit();
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, COLLECTIONS.USERS);
     throw error;
@@ -801,37 +829,43 @@ export async function migrateUserAuthUidInFirestore(params: {
   if (cleanOld && cleanOld !== cleanNew) {
     await deleteDoc(doc(db, COLLECTIONS.USERS, cleanOld)).catch(() => undefined);
 
-    // Best-effort migrate makhdomeen follow-up references
+    // Best-effort migrate makhdomeen follow-up references (chunked <= 400 ops)
     try {
       const makhSnap = await getDocs(
         query(collection(db, COLLECTIONS.MAKHDOMEEN), where('assignedServantId', '==', cleanOld))
       );
       if (!makhSnap.empty) {
-        const batch = writeBatch(db);
-        makhSnap.docs.forEach((d) => batch.update(d.ref, { assignedServantId: cleanNew }));
-        await batch.commit();
+        const CHUNK = 400;
+        for (let i = 0; i < makhSnap.docs.length; i += CHUNK) {
+          const batch = writeBatch(db);
+          makhSnap.docs.slice(i, i + CHUNK).forEach((d) => batch.update(d.ref, { assignedServantId: cleanNew }));
+          await batch.commit();
+        }
       }
     } catch {
       // ignore non-critical migration error
     }
 
-    // Best-effort migrate attendance records keyed by oldUid
+    // Best-effort migrate attendance records keyed by oldUid (chunked 200 pairs = 400 ops)
     try {
       const attSnap = await getDocs(
         query(collection(db, COLLECTIONS.ATTENDANCE), where('personId', '==', cleanOld))
       );
       if (!attSnap.empty) {
-        const batch = writeBatch(db);
-        attSnap.docs.forEach((d) => {
-          const data = d.data() as FirestoreAttendance;
-          const nextDocId = `${data.date}_${data.eventType}_${cleanNew}`;
-          batch.set(doc(db, COLLECTIONS.ATTENDANCE, nextDocId), stripUndefined({
-            ...data,
-            personId: cleanNew,
-          }));
-          batch.delete(d.ref);
-        });
-        await batch.commit();
+        const PAIR_CHUNK = 200;
+        for (let i = 0; i < attSnap.docs.length; i += PAIR_CHUNK) {
+          const batch = writeBatch(db);
+          attSnap.docs.slice(i, i + PAIR_CHUNK).forEach((d) => {
+            const data = d.data() as FirestoreAttendance;
+            const nextDocId = `${data.date}_${data.eventType}_${cleanNew}`;
+            batch.set(doc(db, COLLECTIONS.ATTENDANCE, nextDocId), stripUndefined({
+              ...data,
+              personId: cleanNew,
+            }));
+            batch.delete(d.ref);
+          });
+          await batch.commit();
+        }
       }
     } catch {
       // ignore non-critical migration error
@@ -1174,14 +1208,17 @@ export async function saveStageToFirestore(stage: FirestoreStage): Promise<void>
 export async function batchSaveStagesToFirestore(stages: FirestoreStage[]): Promise<void> {
   if (stages.length === 0) return;
   try {
-    const batch = writeBatch(db);
+    const CHUNK = 400;
     const now = new Date().toISOString();
-    stages.forEach((stage) => {
-      const cleanId = stage.id.trim();
-      const docRef = doc(db, COLLECTIONS.STAGES, cleanId);
-      batch.set(docRef, stripUndefined({ ...stage, id: cleanId, updatedAt: now }), { merge: true });
-    });
-    await batch.commit();
+    for (let i = 0; i < stages.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      stages.slice(i, i + CHUNK).forEach((stage) => {
+        const cleanId = stage.id.trim();
+        const docRef = doc(db, COLLECTIONS.STAGES, cleanId);
+        batch.set(docRef, stripUndefined({ ...stage, id: cleanId, updatedAt: now }), { merge: true });
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.STAGES);
     throw error;
@@ -1251,13 +1288,16 @@ export async function batchSaveAttendanceToFirestore(
 ): Promise<void> {
   if (entries.length === 0) return;
   try {
-    const batch = writeBatch(db);
-    entries.forEach((entry) => {
-      const docId = `${entry.date}_${entry.eventType}_${entry.personId}`;
-      const docRef = doc(db, COLLECTIONS.ATTENDANCE, docId);
-      batch.set(docRef, stripUndefined(entry));
-    });
-    await batch.commit();
+    const CHUNK = 400;
+    for (let i = 0; i < entries.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      entries.slice(i, i + CHUNK).forEach((entry) => {
+        const docId = `${entry.date}_${entry.eventType}_${entry.personId}`;
+        const docRef = doc(db, COLLECTIONS.ATTENDANCE, docId);
+        batch.set(docRef, stripUndefined(entry));
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.ATTENDANCE);
     throw error;

@@ -103,69 +103,112 @@ function sha256Fallback(ascii: string): string {
   return result;
 }
 
-/**
- * Synchronous version of hashPassword using the internal fallback engine.
- * Useful for state initializers and instant conversions.
- */
-export function hashPasswordSync(plainPassword: string): string {
-  if (isPasswordEncrypted(plainPassword)) return plainPassword;
-  const salted = `${plainPassword}:${PASSWORD_SALT}`;
-  return `sha256:${sha256Fallback(salted)}`;
+function generateRandomSaltHex(byteLength = 16): string {
+  if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+    throw new Error('Secure cryptographic random generator (crypto.getRandomValues) is unavailable.');
+  }
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Hashes a plaintext password using SHA-256 with a salt.
- * Output format: `sha256:<hex_digest>`
- */
-export async function hashPassword(plainPassword: string): Promise<string> {
-  if (isPasswordEncrypted(plainPassword)) return plainPassword;
-  const salted = `${plainPassword}:${PASSWORD_SALT}`;
-  
+async function computeSha256Hex(input: string): Promise<string> {
   if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle) {
     try {
       const encoder = new TextEncoder();
-      const data = encoder.encode(salted);
+      const data = encoder.encode(input);
       const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
       const hashArray = Array.from(new Uint8Array(hashBuffer));
-      const hex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-      return `sha256:${hex}`;
+      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
     } catch {
-      // fallback if subtle crypto fails
+      // fallback if subtle crypto fails (e.g. non-secure context)
     }
   }
-
-  return `sha256:${sha256Fallback(salted)}`;
+  return sha256Fallback(input);
 }
 
 /**
- * Checks whether a given string is already hashed.
+ * Synchronous version of hashPassword using the internal fallback engine.
+ * Useful for state initializers and instant conversions.
+ * Uses a per-user random salt (`sha256$<salt>$<hex>`).
+ */
+export function hashPasswordSync(plainPassword: string): string {
+  if (isPasswordEncrypted(plainPassword)) return plainPassword;
+  const salt = generateRandomSaltHex(16);
+  const salted = `${plainPassword}:${salt}`;
+  return `sha256$${salt}$${sha256Fallback(salted)}`;
+}
+
+/**
+ * Hashes a plaintext password using SHA-256 with a unique per-user random salt.
+ * Output format: `sha256$<salt_hex>$<hex_digest>`
+ */
+export async function hashPassword(plainPassword: string): Promise<string> {
+  if (isPasswordEncrypted(plainPassword)) return plainPassword;
+  const salt = generateRandomSaltHex(16);
+  const salted = `${plainPassword}:${salt}`;
+  const hex = await computeSha256Hex(salted);
+  return `sha256$${salt}$${hex}`;
+}
+
+/**
+ * Checks whether a given string is already hashed (new per-user salted or legacy salted/raw SHA-256).
  */
 export function isPasswordEncrypted(value?: string): boolean {
   if (!value) return false;
+  if (/^sha256\$[0-9a-f]{16,64}\$[0-9a-f]{64}$/i.test(value)) return true;
   return value.startsWith('sha256:') || (value.length === 64 && /^[0-9a-f]{64}$/i.test(value));
 }
 
 /**
- * Verifies an entered plain password against a stored password or hash.
- * Supports backward compatibility with unhashed legacy passwords.
+ * Checks whether a stored hash uses a legacy format that should be upgraded on next successful login.
+ */
+export function isLegacyPasswordFormat(value?: string): boolean {
+  if (!value) return false;
+  return !/^sha256\$[0-9a-f]{16,64}\$[0-9a-f]{64}$/i.test(value);
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Verifies an entered plain password against a stored password hash.
+ * Supports:
+ * 1. New per-user salted format: `sha256$<salt>$<hex>`
+ * 2. Legacy static-salted format: `sha256:<hex>` or raw 64-char hex (for zero-lockout compatibility)
+ * 3. Legacy plaintext fallback (logs warning; callers upgrade on successful login)
  */
 export async function verifyPassword(inputPlainPass: string, storedHashOrPlain?: string): Promise<boolean> {
   if (!storedHashOrPlain || !inputPlainPass) return false;
 
-  // 1. If stored value is already hashed
-  if (isPasswordEncrypted(storedHashOrPlain)) {
-    const inputHash = await hashPassword(inputPlainPass);
-    if (storedHashOrPlain === inputHash) return true;
-    
-    // Also check raw 64-char hex if stored without sha256: prefix
-    const rawHex = inputHash.replace('sha256:', '');
-    if (storedHashOrPlain === rawHex) return true;
-
-    return false;
+  // 1. New per-user salted format: sha256$<salt>$<hex>
+  if (storedHashOrPlain.startsWith('sha256$')) {
+    const parts = storedHashOrPlain.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    if (!salt || !/^[0-9a-f]{64}$/i.test(expectedHex)) return false;
+    const actualHex = await computeSha256Hex(`${inputPlainPass}:${salt}`);
+    return constantTimeEquals(actualHex.toLowerCase(), expectedHex.toLowerCase());
   }
 
-  // 2. Fallback comparison if a record contains an unhashed legacy value
-  return storedHashOrPlain === inputPlainPass;
+  // 2. Legacy static-salted SHA-256 format (`sha256:<hex>` or raw 64-char hex)
+  if (isPasswordEncrypted(storedHashOrPlain)) {
+    const actualHex = await computeSha256Hex(`${inputPlainPass}:${PASSWORD_SALT}`);
+    const expectedHex = storedHashOrPlain.startsWith('sha256:')
+      ? storedHashOrPlain.slice('sha256:'.length)
+      : storedHashOrPlain;
+    return constantTimeEquals(actualHex.toLowerCase(), expectedHex.toLowerCase());
+  }
+
+  // 3. Fallback comparison for legacy unhashed value (callers upgrade immediately on login)
+  console.warn('Legacy unhashed password record encountered; it will be upgraded to salted hash on login.');
+  return constantTimeEquals(storedHashOrPlain, inputPlainPass);
 }
 
 /**
@@ -240,23 +283,28 @@ export function validateUsername(
 }
 
 /**
- * Generates an unambiguous, Firebase-compliant random temporary password (8+ chars)
- * using crypto.getRandomValues when available.
+ * Generates an unambiguous, Firebase-compliant random temporary password (10+ chars by default)
+ * strictly using crypto.getRandomValues (throws if Web Crypto RNG is unavailable).
  */
-export function generateRandomTempPassword(length = 8): string {
-  const safeLength = Math.max(6, length);
+export function generateRandomTempPassword(length = 10): string {
+  const safeLength = Math.max(8, length);
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const lower = 'abcdefghjkmnpqrstuvwxyz';
   const digits = '23456789';
   const all = upper + lower + digits;
 
   const getRandomInt = (max: number): number => {
-    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-      const arr = new Uint32Array(1);
-      crypto.getRandomValues(arr);
-      return arr[0] % max;
+    if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+      throw new Error('Secure cryptographic random generator (crypto.getRandomValues) is unavailable.');
     }
-    return Math.floor(Math.random() * max);
+    const arr = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / max) * max;
+    let value: number;
+    do {
+      crypto.getRandomValues(arr);
+      value = arr[0];
+    } while (value >= limit);
+    return value % max;
   };
 
   // Guarantee a readable prefix + mixed character classes

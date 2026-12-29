@@ -6,7 +6,7 @@ import {
   FileText, Bookmark, User, Trash2, ShieldCheck, FileCheck, Layers, Settings2
 } from 'lucide-react';
 import { getStageBadgeClass } from '../utils/themeColors';
-import { isSafeImageUrl } from '../utils/imageHelper';
+import { isSafeImageUrl, isSafeDocumentUrl } from '../utils/imageHelper';
 
 export const LibraryTab: React.FC<{ onOpenAddBook: () => void; onViewBook: (book: Book) => void }> = ({
   onOpenAddBook,
@@ -274,9 +274,11 @@ export const LibraryTab: React.FC<{ onOpenAddBook: () => void; onViewBook: (book
                     }`}
                   >
                     {hasSafeCover && (
-                      <div 
-                        className="absolute inset-0 opacity-40 bg-cover bg-center transition-all group-hover:scale-105" 
-                        style={{ backgroundImage: `url(${book.coverImage})` }} 
+                      <img
+                        src={book.coverImage}
+                        alt=""
+                        aria-hidden="true"
+                        className="absolute inset-0 w-full h-full object-cover opacity-40 transition-all group-hover:scale-105 pointer-events-none"
                       />
                     )}
 
@@ -370,25 +372,32 @@ export const LibraryTab: React.FC<{ onOpenAddBook: () => void; onViewBook: (book
                     </button>
                   )}
 
-                  {(book.pdfUrl || book.fileUrl) ? (
-                    <a
-                      href={book.pdfUrl || book.fileUrl}
-                      download={book.pdfFileName || `${book.title}.pdf`}
-                      className="inline-flex items-center justify-center p-2 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 text-burgundy-950 transition-colors shadow-2xs cursor-pointer"
-                      title="تحميل ملف الـ PDF الأصلي"
-                    >
-                      <Download className="w-4 h-4" />
-                    </a>
-                  ) : (
-                    <a
-                      href={`data:text/plain;charset=utf-8,${encodeURIComponent(book.title + '\n\n' + book.description + '\n\n' + (book.contentSummary || ''))}`}
-                      download={`${book.title}.txt`}
-                      className="inline-flex items-center justify-center p-2 rounded-xl bg-stone-200 dark:bg-[#341121] hover:bg-stone-300 dark:hover:bg-[#4d1d2c] text-slate-700 dark:text-stone-300 transition-colors cursor-pointer"
-                      title="تحميل ملخص نصي"
-                    >
-                      <Download className="w-4 h-4" />
-                    </a>
-                  )}
+                  {(() => {
+                    const rawDocUrl = book.pdfUrl || book.fileUrl || '';
+                    if (isSafeDocumentUrl(rawDocUrl)) {
+                      return (
+                        <a
+                          href={rawDocUrl}
+                          download={book.pdfFileName || `${book.title}.pdf`}
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center p-2 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 text-burgundy-950 transition-colors shadow-2xs cursor-pointer"
+                          title="تحميل ملف الـ PDF الأصلي"
+                        >
+                          <Download className="w-4 h-4" />
+                        </a>
+                      );
+                    }
+                    return (
+                      <a
+                        href={`data:text/plain;charset=utf-8,${encodeURIComponent(book.title + '\n\n' + book.description + '\n\n' + (book.contentSummary || ''))}`}
+                        download={`${book.title}.txt`}
+                        className="inline-flex items-center justify-center p-2 rounded-xl bg-stone-200 dark:bg-[#341121] hover:bg-stone-300 dark:hover:bg-[#4d1d2c] text-slate-700 dark:text-stone-300 transition-colors cursor-pointer"
+                        title="تحميل ملخص نصي"
+                      >
+                        <Download className="w-4 h-4" />
+                      </a>
+                    );
+                  })()}
                 </div>
 
               </div>

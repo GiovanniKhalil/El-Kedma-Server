@@ -6,7 +6,7 @@ import {
   Upload, Image as ImageIcon, FileCheck, CheckCircle2, Eye, ShieldCheck, Check
 } from 'lucide-react';
 import { getStageBadgeClass } from '../utils/themeColors';
-import { compressImageToDataUrl, isSafeImageUrl } from '../utils/imageHelper';
+import { compressImageToDataUrl, isSafeImageUrl, isSafeDocumentUrl } from '../utils/imageHelper';
 
 interface BookModalProps {
   isOpen: boolean;
@@ -137,7 +137,7 @@ export const BookModal: React.FC<BookModalProps> = ({
     setTimeout(() => setStagesSavedMessage(false), 3000);
   };
 
-  // Handle PDF File Select (700KB limit for Firestore document safety)
+  // Handle PDF File Select (500KB raw limit so base64 data stays safely under 700KB Firestore rule cap)
   const handlePdfFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -147,8 +147,8 @@ export const BookModal: React.FC<BookModalProps> = ({
       return;
     }
 
-    if (file.size > 700 * 1024) {
-      setFileError('حجم ملف PDF يتجاوز الحد المسموح به (700 كيلوبايت) لضمان الحفظ السحابي. يرجى ضغط الملف أولاً.');
+    if (file.size > 500 * 1024) {
+      setFileError('حجم ملف PDF يتجاوز الحد المسموح به للرفع المباشر (500 كيلوبايت) لضمان الحفظ السحابي داخل Firestore. يرجى ضغط الملف أولاً.');
       e.target.value = '';
       return;
     }
@@ -258,7 +258,12 @@ export const BookModal: React.FC<BookModalProps> = ({
             {/* Book Cover Header Banner */}
             <div className={`rounded-2xl overflow-hidden relative shadow-md ${isSafeImageUrl(bookToView.coverImage) ? 'bg-slate-900' : `bg-gradient-to-r ${bookToView.coverBg || 'from-burgundy-900 to-burgundy-950'}`} text-white p-6 border border-churchgold-400/20`}>
               {isSafeImageUrl(bookToView.coverImage) && (
-                <div className="absolute inset-0 opacity-30 bg-cover bg-center pointer-events-none" style={{ backgroundImage: `url(${bookToView.coverImage})` }} />
+                <img
+                  src={bookToView.coverImage}
+                  alt=""
+                  aria-hidden="true"
+                  className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none"
+                />
               )}
               <div className="relative z-10 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -399,80 +404,98 @@ export const BookModal: React.FC<BookModalProps> = ({
             )}
 
             {/* PDF Attachment Box */}
-            {(bookToView.pdfUrl || bookToView.fileUrl) ? (
-              <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-[#250d18] border border-amber-200/80 dark:border-[#3e1423] flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-3 bg-burgundy-900 text-churchgold-300 rounded-xl shadow-xs border border-churchgold-400/30">
-                    <FileCheck className="w-6 h-6" />
+            {(() => {
+              const rawDocUrl = bookToView.pdfUrl || bookToView.fileUrl || '';
+              const safeDocUrl = isSafeDocumentUrl(rawDocUrl) ? rawDocUrl : null;
+              if (!safeDocUrl) {
+                return (
+                  <div className="p-4 rounded-2xl bg-stone-100 dark:bg-[#250d18] text-center space-y-1 border border-dashed border-amber-200 dark:border-[#3e1423]">
+                    <p className="font-bold text-xs text-slate-700 dark:text-stone-300">
+                      {rawDocUrl ? 'تم حجب رابط الملف لعدم استيفاء معايير الأمان.' : 'لم يتم إرفاق ملف PDF رقمي لهذا الكتاب بعد.'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-stone-400">يمكن لأمين الخدمة العام رفع وتعديل ملف الـ PDF لاحقاً.</p>
                   </div>
-                  <div>
-                    <h5 className="font-bold text-slate-900 dark:text-stone-100 text-xs">
-                      {bookToView.pdfFileName || 'ملف الـ PDF المرفق للكتاب'}
-                    </h5>
-                    <p className="text-[11px] text-slate-600 dark:text-stone-400">يمكنك قراءة وتصفح أو تحميل الكتاب كاملاً بصيغة PDF</p>
-                  </div>
-                </div>
+                );
+              }
+              return (
+                <>
+                  <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-[#250d18] border border-amber-200/80 dark:border-[#3e1423] flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="p-3 bg-burgundy-900 text-churchgold-300 rounded-xl shadow-xs border border-churchgold-400/30">
+                        <FileCheck className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h5 className="font-bold text-slate-900 dark:text-stone-100 text-xs">
+                          {bookToView.pdfFileName || 'ملف الـ PDF المرفق للكتاب'}
+                        </h5>
+                        <p className="text-[11px] text-slate-600 dark:text-stone-400">يمكنك قراءة وتصفح أو تحميل الكتاب كاملاً بصيغة PDF</p>
+                      </div>
+                    </div>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  <button
-                    onClick={() => setShowPdfViewer(true)}
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy-900 hover:bg-burgundy-950 text-white dark:text-churchgold-300 font-bold text-xs transition-colors shadow-xs cursor-pointer border border-churchgold-400/30"
-                  >
-                    <Eye className="w-4 h-4" />
-                    <span>تصفح PDF</span>
-                  </button>
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <button
+                        onClick={() => setShowPdfViewer(true)}
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy-900 hover:bg-burgundy-950 text-white dark:text-churchgold-300 font-bold text-xs transition-colors shadow-xs cursor-pointer border border-churchgold-400/30"
+                      >
+                        <Eye className="w-4 h-4" />
+                        <span>تصفح PDF</span>
+                      </button>
 
-                  <a
-                    href={bookToView.pdfUrl || bookToView.fileUrl}
-                    download={bookToView.pdfFileName || `${bookToView.title}.pdf`}
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>تحميل PDF</span>
-                  </a>
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-stone-100 dark:bg-[#250d18] text-center space-y-1 border border-dashed border-amber-200 dark:border-[#3e1423]">
-                <p className="font-bold text-xs text-slate-700 dark:text-stone-300">لم يتم إرفاق ملف PDF رقمي لهذا الكتاب بعد.</p>
-                <p className="text-[11px] text-slate-500 dark:text-stone-400">يمكن لأمين الخدمة العام رفع وتعديل ملف الـ PDF لاحقاً.</p>
-              </div>
-            )}
+                      <a
+                        href={safeDocUrl}
+                        download={bookToView.pdfFileName || `${bookToView.title}.pdf`}
+                        rel="noopener noreferrer"
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-churchgold-600 to-amber-600 hover:from-churchgold-700 text-burgundy-950 font-black text-xs transition-all shadow-xs cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>تحميل PDF</span>
+                      </a>
+                    </div>
+                  </div>
 
-            {/* Embedded PDF Viewer Modal */}
-            {showPdfViewer && (bookToView.pdfUrl || bookToView.fileUrl) && (
-              <div className="fixed inset-0 z-60 bg-black/80 flex flex-col p-3 sm:p-6 animate-in fade-in">
-                <div className="bg-burgundy-950 text-white p-3 rounded-t-2xl flex items-center justify-between border-b border-churchgold-400/30">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-churchgold-300" />
-                    <span className="font-bold text-xs">{bookToView.title} (PDF)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={bookToView.pdfUrl || bookToView.fileUrl}
-                      download={bookToView.pdfFileName || `${bookToView.title}.pdf`}
-                      className="px-3 py-1 rounded-lg bg-churchgold-600 text-burgundy-950 text-xs font-bold hover:bg-churchgold-500 cursor-pointer flex items-center gap-1"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>تحميل</span>
-                    </a>
-                    <button
-                      onClick={() => setShowPdfViewer(false)}
-                      className="p-1 hover:bg-white/10 rounded-lg text-white cursor-pointer"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex-1 bg-white rounded-b-2xl overflow-hidden shadow-2xl">
-                  <iframe
-                    src={bookToView.pdfUrl || bookToView.fileUrl}
-                    title={bookToView.title}
-                    className="w-full h-full border-none"
-                  />
-                </div>
-              </div>
-            )}
+                  {/* Embedded PDF Viewer Modal */}
+                  {showPdfViewer && (
+                    <div className="fixed inset-0 z-60 bg-black/80 flex flex-col p-3 sm:p-6 animate-in fade-in">
+                      <div className="bg-burgundy-950 text-white p-3 rounded-t-2xl flex items-center justify-between border-b border-churchgold-400/30">
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-4 h-4 text-churchgold-300" />
+                          <span className="font-bold text-xs">{bookToView.title} (PDF)</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={safeDocUrl}
+                            download={bookToView.pdfFileName || `${bookToView.title}.pdf`}
+                            rel="noopener noreferrer"
+                            className="px-3 py-1 rounded-lg bg-churchgold-600 text-burgundy-950 text-xs font-bold hover:bg-churchgold-500 cursor-pointer flex items-center gap-1"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>تحميل</span>
+                          </a>
+                          <button
+                            onClick={() => setShowPdfViewer(false)}
+                            className="p-1 hover:bg-white/10 rounded-lg text-white cursor-pointer"
+                          >
+                            <X className="w-5 h-5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex-1 bg-white rounded-b-2xl overflow-hidden shadow-2xl flex flex-col">
+                        <iframe
+                          src={safeDocUrl}
+                          title={bookToView.title}
+                          sandbox=""
+                          referrerPolicy="no-referrer"
+                          className="w-full flex-1 border-none"
+                        />
+                        <div className="px-3 py-2 bg-stone-100 border-t border-stone-200 text-center text-[11px] font-bold text-slate-600 shrink-0">
+                          إذا لم يظهر الملف داخل العرض المحمي في متصفحك، استخدم زر «تحميل» بالأعلى لفتحه بأمان.
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
           </div>
         ) : (

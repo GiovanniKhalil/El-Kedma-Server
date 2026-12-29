@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
 import { AppProvider, useApp, TabId } from './context/AppContext';
 import { Sidebar } from './components/Sidebar';
 import { AppHeader } from './components/AppHeader';
@@ -21,11 +21,60 @@ import { ServicesManagerModal } from './components/ServicesManagerModal';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { PersonalProfileModal } from './components/PersonalProfileModal';
 import { Child, Servant, Supervisor, Book } from './types';
+import { AlertTriangle, X, RefreshCw } from 'lucide-react';
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Unhandled UI Error:', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          dir="rtl"
+          className="min-h-screen bg-[#FAF7F2] dark:bg-[#12050b] flex items-center justify-center p-6 font-['Cairo',sans-serif]"
+        >
+          <div className="max-w-md w-full bg-white dark:bg-[#1a0a12] border-2 border-[#D4AF37]/60 rounded-3xl p-8 text-center shadow-xl space-y-4">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 flex items-center justify-center">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+            <h1 className="text-xl font-black text-[#7A1523] dark:text-[#D4AF37]">
+              حدث خطأ غير متوقع في الواجهة
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-stone-300 leading-relaxed">
+              نعتذر عن هذا العطل المؤقت. بياناتك محفوظة بأمان على السحابة. يرجى إعادة تحميل الصفحة للمتابعة.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#7A1523] hover:bg-[#5e101b] text-white font-bold text-xs shadow-md transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>إعادة تحميل الصفحة</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function AppContent() {
   const { 
     currentUser, role, activeTab, setActiveTab, addChild, updateChild, addServant, updateServant, 
-    addSupervisor, updateSupervisor, addBook, updateBook 
+    addSupervisor, updateSupervisor, addBook, updateBook, syncError, dismissSyncError
   } = useApp();
 
   // Mobile sidebar drawer state
@@ -189,6 +238,28 @@ function AppContent() {
           onOpenServicesManager={() => setServicesManagerOpen(true)}
         />
 
+        {syncError && (
+          <div
+            role="alert"
+            className="no-print max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3"
+          >
+            <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-100 text-xs font-bold shadow-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span className="break-words">{syncError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={dismissSyncError}
+                aria-label="إغلاق التنبيه"
+                className="p-1 rounded-lg hover:bg-amber-200/70 dark:hover:bg-amber-900/60 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Main View Container */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 main-content-area">
           {activeTab === 'home' && (
@@ -307,8 +378,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <AppContent />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

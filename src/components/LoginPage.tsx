@@ -132,10 +132,6 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
-    if (!regPassword.trim() || regPassword.length < 4) {
-      setError('كلمة السر يجب ألا تقل عن 4 خانات');
-      return;
-    }
     if (!regPhone.trim()) {
       setError('يرجى إدخال رقم هاتف الخادم للتواصل والمتابعة');
       return;
@@ -147,7 +143,6 @@ export const LoginPage: React.FC = () => {
       const res = await registerServant({
         name: regName.trim(),
         username: regUsername.trim(),
-        password: regPassword.trim(),
         phone: regPhone.trim(),
         birthDate: regBirthDate,
         assignedStage: 'في انتظار التعيين',
@@ -205,8 +200,8 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    if (newPassword.length < 4) {
-      setError('كلمة السر يجب أن تكون 4 أحرف أو أرقام على الأقل');
+    if (newPassword.length < 6) {
+      setError('كلمة السر يجب أن تكون 6 خانات على الأقل');
       return;
     }
 
@@ -241,8 +236,8 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
-    if (!forgotNewPass.trim() || forgotNewPass.length < 4) {
-      setError('يرجى كتابة كلمة سر جديدة (4 أحرف أو أرقام على الأقل)');
+    if (!forgotNewPass.trim() || forgotNewPass.length < 6) {
+      setError('يرجى كتابة كلمة سر جديدة (6 خانات على الأقل)');
       return;
     }
 
@@ -697,36 +692,22 @@ export const LoginPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs sm:text-sm font-black mb-1 text-slate-950 dark:text-stone-100">كلمة السر *</label>
-                  <div className="relative">
-                    <input
-                      type="password"
-                      required
-                      value={regPassword}
-                      onChange={(e) => setRegPassword(e.target.value)}
-                      placeholder="اختر كلمة سر لحسابك"
-                      className="w-full bg-white dark:bg-[#250d18] border-2 border-amber-300 dark:border-[#4d1d2c] rounded-xl pr-3 pl-9 py-2.5 text-xs sm:text-sm font-bold text-slate-950 dark:text-stone-100 placeholder:text-slate-500 dark:placeholder:text-stone-400 focus:outline-none focus:border-burgundy-700 dark:focus:border-churchgold-400"
-                    />
-                    <Lock className="w-4 h-4 text-burgundy-800 dark:text-churchgold-400 absolute left-3 top-3" />
-                  </div>
+              <div>
+                <label className="block text-xs sm:text-sm font-black mb-1 text-slate-950 dark:text-stone-100">رقم الهاتف / الواتساب *</label>
+                <div className="relative">
+                  <input
+                    type="tel"
+                    required
+                    value={regPhone}
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    placeholder="01xxxxxxxxx"
+                    className="w-full bg-white dark:bg-[#250d18] border-2 border-amber-300 dark:border-[#4d1d2c] rounded-xl pr-3 pl-9 py-2.5 text-xs sm:text-sm font-mono font-bold text-slate-950 dark:text-stone-100 placeholder:text-slate-500 dark:placeholder:text-stone-400 focus:outline-none focus:border-burgundy-700 dark:focus:border-churchgold-400"
+                  />
+                  <Phone className="w-4 h-4 text-burgundy-800 dark:text-churchgold-400 absolute left-3 top-3" />
                 </div>
-
-                <div>
-                  <label className="block text-xs sm:text-sm font-black mb-1 text-slate-950 dark:text-stone-100">رقم الهاتف / الواتساب *</label>
-                  <div className="relative">
-                    <input
-                      type="tel"
-                      required
-                      value={regPhone}
-                      onChange={(e) => setRegPhone(e.target.value)}
-                      placeholder="01xxxxxxxxx"
-                      className="w-full bg-white dark:bg-[#250d18] border-2 border-amber-300 dark:border-[#4d1d2c] rounded-xl pr-3 pl-9 py-2.5 text-xs sm:text-sm font-mono font-bold text-slate-950 dark:text-stone-100 placeholder:text-slate-500 dark:placeholder:text-stone-400 focus:outline-none focus:border-burgundy-700 dark:focus:border-churchgold-400"
-                    />
-                    <Phone className="w-4 h-4 text-burgundy-800 dark:text-churchgold-400 absolute left-3 top-3" />
-                  </div>
-                </div>
+                <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 mt-1.5">
+                  لحماية خصوصيتك، سيتم إرسال كلمة سر مؤقتة لك بعد اعتماد الطلب من أمين الخدمة العام وتغييرها عند أول دخول.
+                </p>
               </div>
 
               <div>

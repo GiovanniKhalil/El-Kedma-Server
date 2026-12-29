@@ -488,7 +488,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     const existing = pendingConfig[reg.id];
     if (existing) return existing;
     return {
-      tempPassword: reg.tempPassword ? '' : generateRandomTempPassword(),
+      tempPassword: reg.tempPassword && reg.tempPassword.trim().length > 0 ? '' : generateRandomTempPassword(),
       role: 'khadem' as Role,
       assignments: defaultStage
         ? [{ stageId: defaultStageId, stageName: defaultStage, role: 'khadem' as ClassAssignmentRole }]
@@ -1137,7 +1137,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          {reg.tempPassword ? (
+                          {reg.tempPassword && reg.tempPassword.trim().length > 0 ? (
                             <div className="h-full p-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-300/80 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
                               <KeyRound className="w-4 h-4 shrink-0 text-emerald-600" />
                               <div className="text-[11px] leading-snug">
@@ -1799,6 +1799,11 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
                 <p className="text-[11px] text-amber-900 dark:text-churchgold-300 pt-1">
                   سيُطلب من الخادم تغيير كلمة السر المؤقتة فور تسجيل دخوله القادم.
                 </p>
+                {userToResetPass.id !== currentUser?.id && userToResetPass.role !== 'amin_khedma_am' && (
+                  <p className="text-[10px] text-slate-600 dark:text-stone-400 pt-0.5 leading-relaxed">
+                    ملاحظة فنية: عند إعادة تعيين كلمة سر حساب آخر من المتصفح، يتم إنشاء معرّف مصادقة (Auth UID) جديد ونقل بيانات الحساب إليه تلقائياً. لإزالة المعرّف القديم نهائياً يُوصى مستقبلاً باستخدام Firebase Admin SDK على الخادم.
+                  </p>
+                )}
               </div>
 
               {resetPassError && (

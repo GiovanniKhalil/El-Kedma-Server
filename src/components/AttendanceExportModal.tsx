@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import {
   X,
   FileSpreadsheet,
@@ -370,7 +371,7 @@ export const AttendanceExportModal: React.FC<AttendanceExportModalProps> = ({
         </div>
         <div className="text-xs font-bold text-stone-700 bg-[#FAF7F2] border border-[#D4AF37]/50 rounded-xl px-3 py-2 space-y-0.5">
           <div>المرحلة / الفصل: <span className="text-[#7A1523] font-black">{stageDisplayLabel}</span></div>
-          <div>الإجمالي: <span className="font-black">{filteredPeople.length}</span> • تاريخ الطباعة: <span className="font-mono">{new Date().toISOString().split('T')[0]}</span></div>
+          <div>الإجمالي: <span className="font-black">{filteredPeople.length}</span> • تاريخ الطباعة: <span className="font-mono">{getTodayLocalIsoDate()}</span></div>
         </div>
       </div>
 

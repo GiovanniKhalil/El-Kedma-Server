@@ -4,6 +4,7 @@
 import * as XLSX from 'xlsx';
 import { Child, Servant, Supervisor, Stage, AttendanceRecord, EventType } from '../types';
 import { calculateExactAge, parseBirthDateParts } from './ageUtils';
+import { getTodayLocalIsoDate, formatLocalIsoDate } from './dateUtils';
 import { EVENT_LABELS, MONTHS } from '../data/mockData';
 
 export const UNASSIGNED_STAGE_VALUE = 'في انتظار التعيين';
@@ -190,7 +191,7 @@ export function exportChildrenToXLSX(children: Child[], stageName = 'عام'): v
   workbook.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الأولاد');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayLocalIsoDate();
   const safeStage = stageName.replace(/[\/\\?%*:|"<>]/g, '_');
   XLSX.writeFile(workbook, `كشف_الأولاد_${safeStage}_${todayStr}.xlsx`);
 }
@@ -360,7 +361,7 @@ export async function parseExcelOrCsvFile(
       try {
         const serial = parseInt(birthDate, 10);
         const jsDate = new Date(Math.round((serial - 25569) * 86400 * 1000));
-        birthDate = jsDate.toISOString().split('T')[0];
+        birthDate = formatLocalIsoDate(jsDate);
       } catch (e) {
         // ignore
       }
@@ -503,7 +504,7 @@ export function exportServantsToXLSX(servants: Servant[], label = 'عام'): voi
   workbook.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الخدام');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayLocalIsoDate();
   const safeLabel = label.replace(/[\/\\?%*:|"<>]/g, '_');
   XLSX.writeFile(workbook, `كشف_خدام_الكنيسة_${safeLabel}_${todayStr}.xlsx`);
 }
@@ -589,7 +590,7 @@ export async function parseServantsExcelFile(
       try {
         const serial = parseInt(birthDate, 10);
         const jsDate = new Date(Math.round((serial - 25569) * 86400 * 1000));
-        birthDate = jsDate.toISOString().split('T')[0];
+        birthDate = formatLocalIsoDate(jsDate);
       } catch {
         // ignore serial conversion failure
       }
@@ -696,7 +697,7 @@ export function exportSupervisorsToXLSX(supervisors: Supervisor[], label = 'عا
   workbook.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(workbook, worksheet, 'كشف الأمناء');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayLocalIsoDate();
   const safeLabel = label.replace(/[\/\\?%*:|"<>]/g, '_');
   XLSX.writeFile(workbook, `كشف_أمناء_الفصول_والمساعدين_${safeLabel}_${todayStr}.xlsx`);
 }
@@ -886,7 +887,7 @@ export function exportUnifiedAttendanceXLSX(params: {
   detailedSheet['!cols'] = autoFitSheetCols(detailedRows, detailedHeaders);
   XLSX.utils.book_append_sheet(workbook, detailedSheet, 'سجل الأيام التفصيلي');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayLocalIsoDate();
   const groupPrefix =
     targetType === 'child'
       ? 'حضور_المخدومين'

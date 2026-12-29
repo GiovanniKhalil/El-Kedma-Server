@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { StaffEventType, AttendanceStatus } from '../types';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import { 
   Church, BookOpen, Users, Calendar, Check, X,
   Filter, CheckSquare, XSquare, Briefcase, ShieldCheck,
@@ -22,7 +23,7 @@ export const ServantsAttendanceTab: React.FC = () => {
   const [customNewDate, setCustomNewDate] = useState('');
   const [selectedEventType, setSelectedEventType] = useState<StaffEventType>('general_meeting');
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split('T')[0];
+    return getTodayLocalIsoDate();
   });
   const resolveNonAdminStage = () => {
     if (activeStageName && activeStageName !== 'all' && activeStageName !== 'عامة' && activeStageName !== 'في انتظار التعيين') {
@@ -108,13 +109,13 @@ export const ServantsAttendanceTab: React.FC = () => {
 
   const handleStatusChange = (servantId: string, status: AttendanceStatus) => {
     const note = noteInputs[servantId] || recordsMap[servantId]?.note || '';
-    markAttendance('servant', selectedEventType, selectedDate, servantId, status, note);
+    void markAttendance('servant', selectedEventType, selectedDate, servantId, status, note).catch(() => undefined);
   };
 
   const handleNoteChange = (servantId: string, note: string) => {
     setNoteInputs(prev => ({ ...prev, [servantId]: note }));
     const currentStatus = recordsMap[servantId]?.status || 'present';
-    markAttendance('servant', selectedEventType, selectedDate, servantId, currentStatus, note);
+    void markAttendance('servant', selectedEventType, selectedDate, servantId, currentStatus, note).catch(() => undefined);
   };
 
   const handleBulkAction = (status: AttendanceStatus) => {
@@ -122,7 +123,7 @@ export const ServantsAttendanceTab: React.FC = () => {
       .filter(s => s.id !== currentUser?.id)
       .map(s => s.id);
     if (ids.length === 0) return;
-    markAllAttendance('servant', selectedEventType, selectedDate, ids, status);
+    void markAllAttendance('servant', selectedEventType, selectedDate, ids, status).catch(() => undefined);
   };
 
   const getEventNameArabic = (type: StaffEventType) => {

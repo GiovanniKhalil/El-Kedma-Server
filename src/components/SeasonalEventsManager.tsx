@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import { X, Calendar, Plus, Trash2, CheckCircle2, AlertCircle, Sparkles, ToggleLeft, ToggleRight } from 'lucide-react';
 import { SeasonalEvent } from '../types';
 
@@ -12,7 +13,7 @@ export const SeasonalEventsManager: React.FC<SeasonalEventsManagerProps> = ({ is
   const { seasonalEvents, addSeasonalEvent, updateSeasonalEvent, deleteSeasonalEvent, stagesList, role, currentUser } = useApp();
 
   const [eventName, setEventName] = useState('');
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(getTodayLocalIsoDate());
   const [endDate, setEndDate] = useState('');
   const [stageScope, setStageScope] = useState('all');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

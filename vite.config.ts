@@ -11,7 +11,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['apple-touch-icon.png', 'icon.svg', 'logo.jpg', 'church_logo.jpg'],
+        includeAssets: ['apple-touch-icon.png', 'icon.svg', 'church_logo.jpg'],
         manifest: {
           id: '/',
           name: 'كنيسة ماريوحنا بالمعراج التربية الكنسية',
@@ -82,7 +82,7 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

@@ -123,6 +123,20 @@ export function isSafeImageUrl(url?: string | null): boolean {
 }
 
 /**
+ * Validates that a document/PDF URL uses a safe scheme (https, http, root-relative path, or PDF base64 data URL).
+ * Blocks javascript:, data:text/html, vbscript:, and protocol-relative URLs.
+ */
+export function isSafeDocumentUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^data:application\/pdf;base64,/i.test(trimmed)) return true;
+  return false;
+}
+
+/**
  * Compresses user profile avatar photos tightly (256x256) so they fit safely
  * in Firestore user documents alongside all profile metadata.
  */

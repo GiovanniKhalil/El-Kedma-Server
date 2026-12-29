@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { StaffEventType, AttendanceStatus } from '../types';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import { 
   Church, BookOpen, Users, Calendar, Check, X,
   CheckSquare, XSquare, Crown, Briefcase,
@@ -20,7 +21,7 @@ export const SupervisorsAttendanceTab: React.FC = () => {
   const [customNewDate, setCustomNewDate] = useState('');
   const [selectedEventType, setSelectedEventType] = useState<StaffEventType>('general_meeting');
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split('T')[0];
+    return getTodayLocalIsoDate();
   });
   const [searchQuery, setSearchQuery] = useState('');
   // Role separation tab: 'supervisors' (Head supervisors) vs 'assistants' (Assistant supervisors) vs 'all'
@@ -92,13 +93,13 @@ export const SupervisorsAttendanceTab: React.FC = () => {
 
   const handleStatusChange = (supId: string, status: AttendanceStatus) => {
     const note = noteInputs[supId] || recordsMap[supId]?.note || '';
-    markAttendance('supervisor', selectedEventType, selectedDate, supId, status, note);
+    void markAttendance('supervisor', selectedEventType, selectedDate, supId, status, note).catch(() => undefined);
   };
 
   const handleNoteChange = (supId: string, note: string) => {
     setNoteInputs(prev => ({ ...prev, [supId]: note }));
     const currentStatus = recordsMap[supId]?.status || 'present';
-    markAttendance('supervisor', selectedEventType, selectedDate, supId, currentStatus, note);
+    void markAttendance('supervisor', selectedEventType, selectedDate, supId, currentStatus, note).catch(() => undefined);
   };
 
   const handleBulkAction = (status: AttendanceStatus) => {
@@ -106,7 +107,7 @@ export const SupervisorsAttendanceTab: React.FC = () => {
       .filter(s => s.id !== currentUser?.id)
       .map(s => s.id);
     if (ids.length === 0) return;
-    markAllAttendance('supervisor', selectedEventType, selectedDate, ids, status);
+    void markAllAttendance('supervisor', selectedEventType, selectedDate, ids, status).catch(() => undefined);
   };
 
   const getEventNameArabic = (type: StaffEventType) => {

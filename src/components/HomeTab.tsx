@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Stage } from '../types';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import { MONTHS } from '../data/mockData';
 import { 
   Bell, Calendar, Users, Cake, Sparkles, Plus, Trash2, 
@@ -35,7 +36,7 @@ export const HomeTab: React.FC<{
   const [notifForm, setNotifForm] = useState({
     title: '',
     description: '',
-    date: new Date().toISOString().split('T')[0],
+    date: getTodayLocalIsoDate(),
     time: '06:00 مساءً',
     targetStage: (currentStage === 'all' ? 'عامة' : currentStage) as Stage,
     type: 'event' as 'event' | 'alert' | 'spiritual' | 'meeting'
@@ -153,7 +154,7 @@ export const HomeTab: React.FC<{
     setNotifForm({
       title: '',
       description: '',
-      date: new Date().toISOString().split('T')[0],
+      date: getTodayLocalIsoDate(),
       time: '06:00 مساءً',
       targetStage: (currentStage === 'all' ? 'عامة' : currentStage) as Stage,
       type: 'event'

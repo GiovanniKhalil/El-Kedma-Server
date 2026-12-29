@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import {
   X,
   FileSpreadsheet,
@@ -300,7 +301,7 @@ export const DirectoryExportModal: React.FC<DirectoryExportModalProps> = ({
           </div>
           <div>
             الإجمالي: <span className="font-black">{filteredCount}</span> • تاريخ الطباعة:{' '}
-            <span className="font-mono">{new Date().toISOString().split('T')[0]}</span>
+            <span className="font-mono">{getTodayLocalIsoDate()}</span>
           </div>
         </div>
       </div>

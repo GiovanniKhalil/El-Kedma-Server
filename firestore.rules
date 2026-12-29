@@ -138,9 +138,9 @@ service cloud.firestore {
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
         data.targetGrade is string && data.targetGrade.size() >= 1 && data.targetGrade.size() <= 100 &&
-        (!('fileUrl' in data) || (data.fileUrl is string && data.fileUrl.size() <= 980000)) &&
-        (!('pdfUrl' in data) || (data.pdfUrl is string && data.pdfUrl.size() <= 980000)) &&
-        (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 250000)) &&
+        (!('fileUrl' in data) || (data.fileUrl is string && data.fileUrl.size() <= 700000)) &&
+        (!('pdfUrl' in data) || (data.pdfUrl is string && data.pdfUrl.size() <= 700000)) &&
+        (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 150000)) &&
         (!('author' in data) || (data.author is string && data.author.size() <= 120)) &&
         (!('year' in data) || (data.year is string && data.year.size() <= 20)) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
@@ -232,10 +232,10 @@ service cloud.firestore {
         );
     }
 
-    // Users collection (Authenticated non-anonymous reads allowed for isBootstrapNeeded check)
+    // Users collection (Caller doc required for directory reads; self get allowed for session lookup)
     match /users/{userId} {
-      allow get: if isValidId(userId) && isAuthenticated();
-      allow list: if isAuthenticated();
+      allow get: if isValidId(userId) && (hasCallerDoc() || (isAuthenticated() && request.auth.uid == userId));
+      allow list: if hasCallerDoc();
 
       allow create: if isValidId(userId) &&
         isAuthenticated() &&
@@ -265,9 +265,18 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
-            isAminFaslOrAbove() &&
-            existing().role != 'amin_khedma_am' &&
-            incoming().role in ['khadem', 'general_dock', 'mosaed_amin', 'amin_fasl'] &&
+            hasCallerDoc() &&
+            callerRole() == 'amin_fasl' &&
+            existing().role in ['khadem', 'general_dock', 'mosaed_amin'] &&
+            incoming().role in ['khadem', 'general_dock', 'mosaed_amin'] &&
+            incoming().get('isProtectedRoot', false) == existing().get('isProtectedRoot', false) &&
+            incoming().get('isAdminAssistant', false) == existing().get('isAdminAssistant', false)
+          ) ||
+          (
+            hasCallerDoc() &&
+            callerRole() == 'mosaed_amin' &&
+            existing().role in ['khadem', 'general_dock'] &&
+            incoming().role in ['khadem', 'general_dock'] &&
             incoming().get('isProtectedRoot', false) == existing().get('isProtectedRoot', false) &&
             incoming().get('isAdminAssistant', false) == existing().get('isAdminAssistant', false)
           ) ||
@@ -276,7 +285,10 @@ service cloud.firestore {
             incoming().role == existing().role &&
             incoming().get('isProtectedRoot', false) == existing().get('isProtectedRoot', false) &&
             incoming().get('isAdminAssistant', false) == existing().get('isAdminAssistant', false) &&
-            incoming().get('canAssignMakhdomeen', false) == existing().get('canAssignMakhdomeen', false)
+            incoming().get('canAssignMakhdomeen', false) == existing().get('canAssignMakhdomeen', false) &&
+            incoming().get('assignedStage', null) == existing().get('assignedStage', null) &&
+            incoming().get('assignedClass', null) == existing().get('assignedClass', null) &&
+            incoming().get('assignments', null) == existing().get('assignments', null)
           )
         );
 
@@ -292,6 +304,7 @@ service cloud.firestore {
       allow create: if isValidId(regId) &&
         request.auth != null &&
         isValidPendingRegistration(incoming()) &&
+        !('tempPassword' in incoming()) &&
         incoming().status == 'pending';
       allow get: if isValidId(regId) && isAdmin();
       allow list: if isAdmin();
@@ -315,7 +328,13 @@ service cloud.firestore {
     match /attendance/{attendanceId} {
       allow get: if isValidId(attendanceId) && isApprovedStaff();
       allow list: if isApprovedStaff();
-      allow create: if isValidId(attendanceId) && isApprovedStaff() && isValidAttendance(incoming());
+      allow create: if isValidId(attendanceId) &&
+        isApprovedStaff() &&
+        isValidAttendance(incoming()) &&
+        'recordedByUid' in incoming() &&
+        incoming().recordedByUid is string &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().personId != incoming().recordedByUid;
       allow update: if isValidId(attendanceId) && isApprovedStaff() && isValidAttendance(incoming()) && immutableAuditFields();
       allow delete: if isValidId(attendanceId) && isAdmin();
     }
@@ -338,7 +357,9 @@ service cloud.firestore {
         immutableAuditFields() &&
         (
           isAdmin() ||
-          (incoming().get('visibility', 'specific_stages') == 'specific_stages' &&
+          (existing().get('visibility', 'specific_stages') == 'specific_stages' &&
+            existing().targetGrade != 'عامة' &&
+            incoming().get('visibility', 'specific_stages') == 'specific_stages' &&
             incoming().targetGrade != 'عامة')
         );
       allow delete: if isValidId(bookId) &&
@@ -369,7 +390,10 @@ service cloud.firestore {
         immutableAuditFields() &&
         (
           isAdmin() ||
-          (incoming().get('targetScope', 'specific_stages') == 'specific_stages' &&
+          (existing().get('targetScope', 'specific_stages') == 'specific_stages' &&
+            existing().get('targetRole', '') != 'all' &&
+            existing().get('targetRole', '') != 'عامة' &&
+            incoming().get('targetScope', 'specific_stages') == 'specific_stages' &&
             incoming().get('targetRole', '') != 'all' &&
             incoming().get('targetRole', '') != 'عامة')
         );
@@ -401,11 +425,11 @@ service cloud.firestore {
       allow delete: if isValidId(eventId) && isAdmin();
     }
 
-    // Test connection doc (Authenticated non-anonymous only)
+    // Test connection doc (Admin only)
     match /test/{docId} {
-      allow get: if isValidId(docId) && isAuthenticated();
-      allow list: if isAuthenticated();
-      allow create, update: if isValidId(docId) && isAuthenticated() &&
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(docId) && isAdmin() &&
         incoming().keys().hasOnly(['timestamp', 'clientCheck', 'status']);
       allow delete: if isValidId(docId) && isAdmin();
     }

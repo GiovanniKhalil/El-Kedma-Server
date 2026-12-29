@@ -28,10 +28,79 @@ interface AuthenticatedRequest extends Request {
 }
 
 const RUNTIME_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+let warnedMissingSessionSecret = false;
 
 function getSessionSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
-  return envSecret && envSecret.length >= 16 ? envSecret : RUNTIME_FALLBACK_SECRET;
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  if (process.env.NODE_ENV === 'production' && !warnedMissingSessionSecret) {
+    warnedMissingSessionSecret = true;
+    console.warn(
+      'SECURITY WARNING: SESSION_SECRET is unset or shorter than 16 characters in production. Using an ephemeral secret; sessions will reset across cold starts.'
+    );
+  }
+  return RUNTIME_FALLBACK_SECRET;
+}
+
+function getTodayLocalIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+interface RateLimitBucket {
+  timestamps: number[];
+}
+
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_ATTEMPTS = 20;
+const authRateBuckets = new Map<string, RateLimitBucket>();
+let lastRateLimitSweep = Date.now();
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function checkAuthRateLimit(req: Request, scope: 'login' | 'bootstrap'): boolean {
+  const now = Date.now();
+  if (now - lastRateLimitSweep > 5 * 60 * 1000) {
+    lastRateLimitSweep = now;
+    for (const [key, bucket] of authRateBuckets.entries()) {
+      bucket.timestamps = bucket.timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+      if (bucket.timestamps.length === 0) {
+        authRateBuckets.delete(key);
+      }
+    }
+  }
+  const key = `${scope}:${getClientIp(req)}`;
+  const existing = authRateBuckets.get(key) || { timestamps: [] };
+  existing.timestamps = existing.timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+  if (existing.timestamps.length >= RATE_LIMIT_MAX_ATTEMPTS) {
+    authRateBuckets.set(key, existing);
+    return false;
+  }
+  existing.timestamps.push(now);
+  authRateBuckets.set(key, existing);
+  return true;
+}
+
+function isValidStoredStudent(value: unknown): value is StoredStudent {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.name === 'string' &&
+    candidate.name.trim().length > 0 &&
+    candidate.name.length <= 150 &&
+    (candidate.id === undefined || (typeof candidate.id === 'string' && candidate.id.length <= 128)) &&
+    (candidate.stage === undefined || (typeof candidate.stage === 'string' && candidate.stage.length <= 100)) &&
+    (candidate.phone === undefined || (typeof candidate.phone === 'string' && candidate.phone.length <= 32))
+  );
 }
 
 function hashServerPassword(password: string): string {
@@ -51,6 +120,17 @@ function verifyServerPassword(password: string, storedHash: string): boolean {
     const expected = Buffer.from(hex, 'hex');
     if (derived.length !== expected.length) return false;
     return crypto.timingSafeEqual(derived, expected);
+  }
+
+  if (storedHash.startsWith('sha256$')) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    if (!salt || !/^[0-9a-f]{64}$/i.test(expectedHex)) return false;
+    const digest = crypto.createHash('sha256').update(`${password}:${salt}`).digest('hex');
+    const actual = Buffer.from(digest, 'hex');
+    const expected = Buffer.from(expectedHex, 'hex');
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
   }
 
   if (storedHash.startsWith('sha256:')) {
@@ -166,6 +246,10 @@ export function createApp(): express.Application {
   });
 
   app.post('/api/auth/bootstrap', async (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req, 'bootstrap')) {
+      res.status(429).json({ ok: false, error: 'Too many bootstrap attempts. Please try again later.' });
+      return;
+    }
     try {
       const alreadyInitialized = await hasAdminUser();
       if (alreadyInitialized) {
@@ -208,7 +292,7 @@ export function createApp(): express.Application {
         phone,
         passwordHash: hashServerPassword(password),
         isTempPassword: false,
-        createdAt: new Date().toISOString().split('T')[0],
+        createdAt: getTodayLocalIsoDate(),
       };
 
       await writeStore({
@@ -235,6 +319,10 @@ export function createApp(): express.Application {
   });
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req, 'login')) {
+      res.status(429).json({ ok: false, error: 'Too many login attempts. Please try again later.' });
+      return;
+    }
     try {
       const body = req.body as { identifier?: unknown; username?: unknown; password?: unknown };
       const identifier =
@@ -256,18 +344,43 @@ export function createApp(): express.Application {
         return;
       }
 
+      let activeUser: StoredUser = user;
+      if (user.passwordHash.startsWith('sha256:') || user.passwordHash.startsWith('sha256$')) {
+        try {
+          const upgradedHash = hashServerPassword(password);
+          const store = await readStore();
+          const idx = store.users.findIndex(u => u.id === user.id);
+          if (idx !== -1) {
+            const updated: StoredUser = {
+              ...store.users[idx],
+              passwordHash: upgradedHash,
+              updatedAt: new Date().toISOString(),
+            };
+            store.users[idx] = updated;
+            await writeStore(store);
+            activeUser = updated;
+          }
+        } catch (upgradeErr) {
+          console.warn(
+            'Could not persist scrypt password hash upgrade for user:',
+            user.id,
+            upgradeErr instanceof Error ? upgradeErr.message : String(upgradeErr)
+          );
+        }
+      }
+
       const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
       const token = signSessionToken({
-        userId: user.id,
-        username: user.username,
-        role: user.role,
+        userId: activeUser.id,
+        username: activeUser.username,
+        role: activeUser.role,
         exp,
       });
 
       res.json({
         ok: true,
         token,
-        user: sanitizeUser(user),
+        user: sanitizeUser(activeUser),
       });
     } catch {
       res.status(500).json({ ok: false, error: 'Login failed' });
@@ -289,7 +402,12 @@ export function createApp(): express.Application {
     });
   });
 
-  app.get('/api/students', requireAuth, async (_req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/students', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const role = req.session?.role;
+    if (!role || !['amin_khedma_am', 'amin_fasl', 'khadem'].includes(role)) {
+      res.status(403).json({ ok: false, error: 'Forbidden' });
+      return;
+    }
     try {
       const students = await getStudents();
       res.json({ ok: true, students });
@@ -299,19 +417,37 @@ export function createApp(): express.Application {
   });
 
   app.post('/api/students', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const role = req.session?.role;
+    if (!role || !['amin_khedma_am', 'amin_fasl', 'khadem'].includes(role)) {
+      res.status(403).json({ ok: false, error: 'Forbidden' });
+      return;
+    }
     try {
       const body = req.body as { students?: unknown; student?: unknown };
       if (Array.isArray(body.students)) {
-        const saved = await saveStudents(body.students as StoredStudent[]);
+        if (role !== 'amin_khedma_am') {
+          res.status(403).json({ ok: false, error: 'Forbidden: only amin_khedma_am can overwrite all students' });
+          return;
+        }
+        if (!body.students.every(isValidStoredStudent)) {
+          res.status(400).json({ ok: false, error: 'Invalid student record in array' });
+          return;
+        }
+        const normalized = body.students.map((s) => ({
+          ...s,
+          id: s.id || `c_${crypto.randomUUID()}`,
+          stage: typeof s.stage === 'string' && s.stage ? s.stage : 'عامة',
+        }));
+        const saved = await saveStudents(normalized);
         res.json({ ok: true, students: saved });
         return;
       }
       if (body.student && typeof body.student === 'object') {
-        const candidate = body.student as StoredStudent;
-        if (!candidate.name || typeof candidate.name !== 'string') {
-          res.status(400).json({ ok: false, error: 'Student name is required' });
+        if (!isValidStoredStudent(body.student)) {
+          res.status(400).json({ ok: false, error: 'Invalid student payload (name is required)' });
           return;
         }
+        const candidate = body.student;
         const current = await getStudents();
         const studentRecord: StoredStudent = {
           ...candidate,
@@ -334,7 +470,12 @@ export function createApp(): express.Application {
     }
   });
 
-  app.get('/api/state', requireAuth, async (_req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/state', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const role = req.session?.role;
+    if (!role || !['amin_khedma_am', 'amin_fasl', 'khadem'].includes(role)) {
+      res.status(403).json({ ok: false, error: 'Forbidden' });
+      return;
+    }
     try {
       const state = await readStore();
       res.json({
@@ -357,26 +498,35 @@ export function createApp(): express.Application {
   });
 
   app.post('/api/state', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    if (req.session?.role !== 'amin_khedma_am') {
+      res.status(403).json({ ok: false, error: 'Forbidden: only amin_khedma_am can overwrite application state' });
+      return;
+    }
     try {
       const incoming = req.body as Record<string, unknown>;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        res.status(400).json({ ok: false, error: 'Invalid state payload' });
+        return;
+      }
+      if (incoming.students !== undefined) {
+        if (!Array.isArray(incoming.students) || !incoming.students.every(isValidStoredStudent)) {
+          res.status(400).json({ ok: false, error: 'Invalid students list in state payload' });
+          return;
+        }
+      }
+      const isObjectArray = (val: unknown): val is Record<string, unknown>[] =>
+        Array.isArray(val) && val.every((item) => item && typeof item === 'object' && !Array.isArray(item));
+
       const current = await readStore();
       const updated = await writeStore({
         ...current,
         students: Array.isArray(incoming.students) ? (incoming.students as StoredStudent[]) : current.students,
-        servants: Array.isArray(incoming.servants) ? (incoming.servants as Record<string, unknown>[]) : current.servants,
-        supervisors: Array.isArray(incoming.supervisors)
-          ? (incoming.supervisors as Record<string, unknown>[])
-          : current.supervisors,
-        books: Array.isArray(incoming.books) ? (incoming.books as Record<string, unknown>[]) : current.books,
-        attendance: Array.isArray(incoming.attendance)
-          ? (incoming.attendance as Record<string, unknown>[])
-          : current.attendance,
-        notifications: Array.isArray(incoming.notifications)
-          ? (incoming.notifications as Record<string, unknown>[])
-          : current.notifications,
-        stagesList: Array.isArray(incoming.stagesList)
-          ? (incoming.stagesList as Record<string, unknown>[])
-          : current.stagesList,
+        servants: isObjectArray(incoming.servants) ? incoming.servants : current.servants,
+        supervisors: isObjectArray(incoming.supervisors) ? incoming.supervisors : current.supervisors,
+        books: isObjectArray(incoming.books) ? incoming.books : current.books,
+        attendance: isObjectArray(incoming.attendance) ? incoming.attendance : current.attendance,
+        notifications: isObjectArray(incoming.notifications) ? incoming.notifications : current.notifications,
+        stagesList: isObjectArray(incoming.stagesList) ? incoming.stagesList : current.stagesList,
       });
 
       res.json({

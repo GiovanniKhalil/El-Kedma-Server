@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ChildEventType, AttendanceStatus } from '../types';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import { 
   Church, BookOpen, Sparkles, Calendar, Check, X,
   Filter, CheckSquare, XSquare, Search, Download, 
@@ -29,7 +30,7 @@ export const ChildrenAttendanceTab: React.FC = () => {
   const [customNewDate, setCustomNewDate] = useState('');
   const [selectedEventType, setSelectedEventType] = useState<ChildEventType>('sunday_school');
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split('T')[0];
+    return getTodayLocalIsoDate();
   });
   const [selectedStage, setSelectedStage] = useState<string>(() => {
     if (role === 'amin_khedma_am') return selectedStageScope;
@@ -117,18 +118,18 @@ export const ChildrenAttendanceTab: React.FC = () => {
 
   const handleStatusChange = (childId: string, status: AttendanceStatus) => {
     const note = noteInputs[childId] || recordsMap[childId]?.note || '';
-    markAttendance('child', selectedEventType, selectedDate, childId, status, note);
+    void markAttendance('child', selectedEventType, selectedDate, childId, status, note).catch(() => undefined);
   };
 
   const handleNoteChange = (childId: string, note: string) => {
     setNoteInputs(prev => ({ ...prev, [childId]: note }));
     const currentStatus = recordsMap[childId]?.status || 'present';
-    markAttendance('child', selectedEventType, selectedDate, childId, currentStatus, note);
+    void markAttendance('child', selectedEventType, selectedDate, childId, currentStatus, note).catch(() => undefined);
   };
 
   const handleBulkAction = (status: AttendanceStatus) => {
     const ids = searchedChildren.map(c => c.id);
-    markAllAttendance('child', selectedEventType, selectedDate, ids, status);
+    void markAllAttendance('child', selectedEventType, selectedDate, ids, status).catch(() => undefined);
   };
 
   const getEventNameArabic = (type: ChildEventType) => {

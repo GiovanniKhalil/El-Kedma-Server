@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import { 
   X, Layers, Plus, Trash2, ShieldCheck, CheckCircle2, AlertCircle, 
   Sparkles, Database, Users, Download, Upload, AlertTriangle, Edit3,
@@ -171,7 +172,7 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({ isOp
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `church_database_backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `church_database_backup_${getTodayLocalIsoDate()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

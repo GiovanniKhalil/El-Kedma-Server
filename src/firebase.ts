@@ -45,7 +45,7 @@ export function generateUniqueInternalAuthEmail(): string {
     crypto.getRandomValues(bytes);
     rawId = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
   } else {
-    rawId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    throw new Error('Secure cryptographic random generator is unavailable in this environment.');
   }
   return `u_${rawId.toLowerCase()}@stjohn.church`;
 }

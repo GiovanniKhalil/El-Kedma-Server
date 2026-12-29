@@ -7,12 +7,14 @@ import {
   ThemeMode, PendingRegistration, SeasonalEvent
 } from '../types';
 import { calculateExactAge, parseBirthDateParts } from '../utils/ageUtils';
+import { getTodayLocalIsoDate } from '../utils/dateUtils';
 import {
   hashPassword,
   hashPasswordSync,
   verifyPassword,
   validateUsername,
   isPasswordEncrypted,
+  isLegacyPasswordFormat,
   generateRandomTempPassword
 } from '../utils/cryptoUtils';
 import {
@@ -128,6 +130,8 @@ interface AppContextType {
   users: AppUser[];
   pendingRegistrations: PendingRegistration[];
   isRootInitialized: boolean | null;
+  syncError: string | null;
+  dismissSyncError: () => void;
   initializeRootAdmin: (data: {
     name: string;
     username: string;
@@ -202,7 +206,10 @@ interface AppContextType {
   batchMergeServants: (
     creates: (Omit<Servant, 'id' | 'createdAt'> & { username?: string; tempPassword?: string })[],
     updates: { id: string; data: Partial<Servant> }[]
-  ) => Promise<{ name: string; username: string; tempPassword: string }[]>;
+  ) => Promise<{
+    createdCredentials: { name: string; username: string; tempPassword: string }[];
+    failedAccounts: { name: string; username: string; reason: string }[];
+  }>;
   updateServant: (id: string, servant: Partial<Servant>) => Promise<void>;
   deleteServant: (id: string) => Promise<void>;
 
@@ -570,6 +577,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
   const [books, setBooks] = useState<Book[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [seasonalEvents, setSeasonalEvents] = useState<SeasonalEvent[]>([]);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const dismissSyncError = () => setSyncError(null);
+  const handleListenerError = (error: unknown, collectionName: string) => {
+    const code = (error as { code?: string })?.code;
+    const msg =
+      code === 'permission-denied'
+        ? `تعذر مزامنة (${collectionName}): صلاحيات الوصول غير كافية. يرجى إعادة تسجيل الدخول أو التواصل مع أمين الخدمة العام.`
+        : `حدث خطأ في مزامنة البيانات السحابية (${collectionName}). قد تكون البيانات المعروضة غير محدّثة.`;
+    setSyncError(msg);
+  };
 
   // Auth listener clears stale session/memory on sign-out and verifies /users/{uid} before enabling Firestore listeners
   useEffect(() => {
@@ -661,7 +678,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           confessionFather: firestoreUser.confessionFather || existingCurr?.confessionFather,
           area: firestoreUser.area || existingCurr?.area,
           notes: firestoreUser.notes || existingCurr?.notes,
-          createdAt: firestoreUser.createdAt || existingCurr?.createdAt || new Date().toISOString().split('T')[0],
+          createdAt: firestoreUser.createdAt || existingCurr?.createdAt || getTodayLocalIsoDate(),
           updatedAt: firestoreUser.updatedAt
         };
 
@@ -686,7 +703,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     const newEvent: SeasonalEvent = {
       id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       ...eventData,
-      createdAt: new Date().toISOString().split('T')[0]
+      createdAt: getTodayLocalIsoDate()
     };
     setSeasonalEvents(prev => [newEvent, ...prev]);
     try {
@@ -853,7 +870,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         isCustom: Boolean(st.isCustom)
       }));
       setStagesList(mapped);
-    });
+    }, handleListenerError);
 
     // 2. Real-time listener for Makhdomeen (Unconditional — empty array clears deleted items!)
     const unsubMakhdomeen = listenToMakhdomeen((firestoreMakhdomeen) => {
@@ -887,11 +904,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           parent2Phone: m.parent2Phone || '',
           parent2Job: m.parent2Job || '',
           gender: m.gender === 'girl' ? 'girl' : 'boy',
-          createdAt: m.createdAt || new Date().toISOString().split('T')[0]
+          createdAt: m.createdAt || getTodayLocalIsoDate()
         };
       });
       setChildren(mappedChildren);
-    });
+    }, handleListenerError);
 
     // 3. Real-time listener for Users -> Deduplicate -> Hydrate Users, Servants & Supervisors
     const unsubUsers = listenToUsers((firestoreUsers) => {
@@ -999,7 +1016,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             confessionFather: fu.confessionFather || prevUser?.confessionFather,
             area: fu.area || prevUser?.area,
             notes: fu.notes || prevUser?.notes,
-            createdAt: fu.createdAt || prevUser?.createdAt || new Date().toISOString().split('T')[0],
+            createdAt: fu.createdAt || prevUser?.createdAt || getTodayLocalIsoDate(),
             updatedAt: fu.updatedAt
           };
         });
@@ -1102,7 +1119,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             roleTitle,
             notes: u.notes || '',
             is_directory_visible: true,
-            createdAt: u.createdAt || new Date().toISOString().split('T')[0]
+            createdAt: u.createdAt || getTodayLocalIsoDate()
           });
         });
 
@@ -1142,14 +1159,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             birthMonth: u.birthDate ? parseBirthDateParts(u.birthDate, 1).month : 1,
             notes: u.notes || '',
             is_directory_visible: true,
-            createdAt: u.createdAt || new Date().toISOString().split('T')[0]
+            createdAt: u.createdAt || getTodayLocalIsoDate()
           });
         });
 
         setSupervisors(nextSupervisors);
         return result;
       });
-    });
+    }, handleListenerError);
 
     // 4. Real-time listener for Library (Unconditional)
     const unsubLibrary = listenToLibrary((firestoreBooks) => {
@@ -1179,7 +1196,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         };
       });
       setBooks(mappedBooks);
-    });
+    }, handleListenerError);
 
     // 5. Real-time listener for Announcements (Unconditional)
     const unsubAnnouncements = listenToAnnouncements((firestoreAnnouncements) => {
@@ -1191,13 +1208,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         targetScope: a.targetScope || (a.targetRole === 'عامة' || a.targetRole === 'all' ? 'all' : 'specific_stages'),
         targetStages: Array.isArray(a.targetStages) ? a.targetStages : (a.targetRole ? [a.targetRole] : ['عامة']),
         type: a.type || 'alert',
-        date: a.date || (a.createdAt ? a.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]),
+        date: a.date || (a.createdAt ? a.createdAt.split('T')[0] : getTodayLocalIsoDate()),
         time: a.time || '',
         createdBy: a.createdBy || 'أمين الخدمة',
         createdAt: a.createdAt
       }));
       setNotifications(mappedNotifs);
-    });
+    }, handleListenerError);
 
     const unsubSeasonalEvents = listenToSeasonalEvents((firestoreEvents) => {
       const mapped: SeasonalEvent[] = firestoreEvents.map(ev => ({
@@ -1207,10 +1224,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         endDate: ev.endDate,
         stageScope: ev.stageScope || 'all',
         isActive: ev.isActive !== undefined ? ev.isActive : true,
-        createdAt: ev.createdAt || new Date().toISOString().split('T')[0]
+        createdAt: ev.createdAt || getTodayLocalIsoDate()
       }));
       setSeasonalEvents(mapped);
-    });
+    }, handleListenerError);
 
     // 6. Real-time listener for Attendance (Unconditional)
     const unsubAttendance = listenToAttendance((rawAttendance) => {
@@ -1235,7 +1252,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         };
       });
       setAttendance(Object.values(groups));
-    });
+    }, handleListenerError);
 
     return () => {
       unsubStages();
@@ -1275,7 +1292,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           createdAt: r.createdAt
         }))
       );
-    });
+    }, handleListenerError);
 
     return () => unsubPending();
   }, [firebaseAuthState.uid, firebaseAuthState.isAnonymous, approvedCurrentUserLoaded, currentUser?.role, currentUser?.isAdminAssistant]);
@@ -1304,8 +1321,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     if (!cleanPhone || cleanPhone.length < 6) {
       return { success: false, error: 'يرجى إدخال رقم هاتف صحيح (6 أرقام على الأقل).' };
     }
-    if (!cleanPass || cleanPass.length < 4) {
-      return { success: false, error: 'كلمة السر يجب ألا تقل عن 4 خانات.' };
+    if (!cleanPass || cleanPass.length < 6) {
+      return { success: false, error: 'كلمة السر يجب ألا تقل عن 6 خانات.' };
     }
 
     let createdAuthUser = null as Awaited<ReturnType<typeof createRootFirebaseAuthUser>>['user'] | null;
@@ -1447,9 +1464,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
 
       const authIdentifier = cachedUser?.username || cleanInput;
 
-      // 2. Establish non-anonymous Firebase Auth session via the resolved internal authEmail
-      let authUid: string | null = null;
-      let signedInEmail: string = resolvedAuthEmail;
+      // 2. Establish non-anonymous Firebase Auth session via the resolved internal authEmail (mandatory)
+      let authUid: string;
+      let signedInEmail: string;
       try {
         const fbUser = await loginWithFirebaseAuth(authIdentifier, cleanPass, {
           resolvedAuthEmail
@@ -1457,9 +1474,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         authUid = fbUser.uid;
         signedInEmail = fbUser.email || resolvedAuthEmail;
       } catch (authErr: any) {
-        if (!cachedUser) {
-          return { success: false, error: authErr.message || 'اسم المستخدم أو كلمة السر غير صحيحة' };
-        }
+        return { success: false, error: authErr.message || 'اسم المستخدم أو كلمة السر غير صحيحة' };
       }
 
       // 3. Lookup canonical user record in Firestore
@@ -1521,7 +1536,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
             confessionFather: firestoreUser.confessionFather || found?.confessionFather,
             area: firestoreUser.area || found?.area,
             notes: firestoreUser.notes || found?.notes,
-            createdAt: firestoreUser.createdAt || found?.createdAt || new Date().toISOString().split('T')[0]
+            createdAt: firestoreUser.createdAt || found?.createdAt || getTodayLocalIsoDate()
           };
         }
       } catch (fsErr) {
@@ -1535,7 +1550,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         return { success: false, error: 'اسم المستخدم أو رقم الهاتف غير مسجل أو بانتظار موافقة أمين الخدمة العام' };
       }
 
-      // 4. Verify stored SHA-256 password hash strictly
+      // 4. Verify stored password hash strictly (supports per-user salted sha256$ and legacy sha256:)
       const storedPass = found.passwordHash || found.password;
       const isPasswordMatch = await verifyPassword(cleanPass, storedPass);
       if (!isPasswordMatch) {
@@ -1545,11 +1560,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         return { success: false, error: 'اسم المستخدم أو كلمة السر غير صحيحة' };
       }
 
-      // Upgrade plaintext legacy hash on login if ever encountered
-      if (storedPass && !isPasswordEncrypted(storedPass)) {
-        const encrypted = await hashPassword(cleanPass);
-        found.password = encrypted;
-        updateUserInFirestore(found.id, { passwordHash: encrypted }).catch(() => undefined);
+      // Seamlessly upgrade legacy static-salted or plaintext hashes to per-user salted sha256$<salt>$<hex> on login
+      if (storedPass && isLegacyPasswordFormat(storedPass)) {
+        const upgradedHash = await hashPassword(cleanPass);
+        found.password = upgradedHash;
+        updateUserInFirestore(found.id, { passwordHash: upgradedHash }).catch(() => undefined);
       }
 
       // Ensure login aliases and bootstrap lock stay synchronized for future reloads
@@ -1628,15 +1643,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         };
       }
 
-      const cleanPassword = (data.password || '').trim();
-      if (!cleanPassword || cleanPassword.length < 4) {
-        await logoutFirebaseAuth().catch(() => undefined);
-        return {
-          success: false,
-          error: 'كلمة السر مطلوبة ويجب ألا تقل عن 4 خانات'
-        };
-      }
-
       const notesCombined = [
         data.notes?.trim(),
         data.job ? `العمل: ${data.job.trim()}` : '',
@@ -1645,11 +1651,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         .filter(Boolean)
         .join(' | ');
 
+      // Do NOT store plaintext passwords in new /pending_registrations documents.
+      // Admins issue a secure random temporary password upon approval, and users change it on first login.
       await submitPendingRegistrationToFirestore({
         fullName: cleanName,
         username: cleanUsername,
         phone: cleanPhone,
-        tempPassword: cleanPassword.slice(0, 100),
         birthDate: data.birthDate || '1995-01-01',
         ...(notesCombined ? { notes: notesCombined.slice(0, 500) } : {}),
         status: 'pending',
@@ -1782,8 +1789,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
 
   const changePassword = async (userId: string, newPass: string) => {
     const cleanPass = newPass.trim();
-    const encryptedPassword = await hashPassword(cleanPass);
+    if (cleanPass.length < 6) {
+      throw new Error('كلمة المرور يجب أن تكون 6 خانات على الأقل لضمان الأمان.');
+    }
 
+    // 1. Update Firebase Auth FIRST — do NOT swallow errors or update state if Auth fails
+    try {
+      await updateFirebaseUserPassword(cleanPass);
+    } catch (err: any) {
+      if (err?.code === 'auth/requires-recent-login') {
+        throw new Error('لأسباب أمنية من Firebase، يرجى تسجيل الخروج وإعادة الدخول قبل تغيير كلمة المرور.');
+      }
+      throw new Error(err?.message || 'تعذر تحديث كلمة المرور في نظام المصادقة Firebase Authentication.');
+    }
+
+    // 2. Hash with per-user random salt and update Firestore — do NOT swallow errors
+    const encryptedPassword = await hashPassword(cleanPass);
+    try {
+      await updateUserInFirestore(userId, {
+        uid: userId,
+        isFirstLogin: false,
+        mustChangePassword: false,
+        passwordHash: encryptedPassword
+      });
+    } catch (err: any) {
+      throw new Error(err?.message || 'تعذر حفظ كلمة المرور الجديدة في قاعدة البيانات السحابية.');
+    }
+
+    // 3. Only after both Firebase Auth & Firestore succeed, update local state and session
     setUsers(prev =>
       prev.map(u => {
         if (u.id === userId || (u.username && u.username === userId)) {
@@ -1806,23 +1839,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       };
       setCurrentUser(updatedCurr);
       sessionStorage.setItem('church_app_current_user', JSON.stringify(updatedCurr));
-    }
-
-    try {
-      await updateFirebaseUserPassword(formatSafeFirebasePass(cleanPass));
-    } catch (e) {
-      console.warn('Firebase Auth update password notice:', e);
-    }
-
-    try {
-      await updateUserInFirestore(userId, {
-        uid: userId,
-        isFirstLogin: false,
-        mustChangePassword: false,
-        passwordHash: encryptedPassword
-      });
-    } catch (e) {
-      console.warn('Firestore update password notice:', e);
     }
   };
 
@@ -1881,7 +1897,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       canAssignMakhdomeen: userData.canAssignMakhdomeen !== undefined ? Boolean(userData.canAssignMakhdomeen) : true,
       isTempPassword: true,
       mustChangePassword: true,
-      createdAt: new Date().toISOString().split('T')[0]
+      createdAt: getTodayLocalIsoDate()
     };
 
     setUsers(prev => [...prev, newUser]);
@@ -2550,7 +2566,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
   // ============================================================================
   const addChild = async (childData: Omit<Child, 'id' | 'createdAt'>) => {
     const stg = resolveStageItem(childData.stage, stagesListRef.current);
-    const createdAt = new Date().toISOString().split('T')[0];
+    const createdAt = getTodayLocalIsoDate();
     const newChild: Child = {
       ...childData,
       stageId: stg?.id || childData.stageId || childData.stage,
@@ -2596,7 +2612,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
 
   const batchAddChildren = async (childrenData: Omit<Child, 'id' | 'createdAt'>[]) => {
     const timestamp = Date.now();
-    const createdAt = new Date().toISOString().split('T')[0];
+    const createdAt = getTodayLocalIsoDate();
     const newChildren: Child[] = childrenData.map((cd, index) => {
       const stg = resolveStageItem(cd.stage, stagesListRef.current);
       return {
@@ -2649,7 +2665,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
   ) => {
     const canModifyStage = currentUserRef.current?.canAssignMakhdomeen !== false;
     const timestamp = Date.now();
-    const createdAt = new Date().toISOString().split('T')[0];
+    const createdAt = getTodayLocalIsoDate();
 
     const newChildren: Child[] = creates.map((cd, index) => {
       const stg = resolveStageItem(cd.stage, stagesListRef.current);
@@ -2809,13 +2825,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         ? 'general_dock'
         : 'khadem';
 
-    const tempPass = 'srv_' + Math.floor(1000 + Math.random() * 9000);
-    const cleanUsername = ((servantData.phone || 'srv_' + Date.now()).replace(/[^a-zA-Z0-9_.]/g, '') || 'srv_' + Date.now()).trim();
-    const authEmail = generateUniqueInternalAuthEmail();
-    const encryptedHash = await hashPassword(tempPass);
-    const provisionedUid = await provisionFirebaseAuthUser(authEmail, tempPass);
-    const newId = provisionedUid || 's_' + Date.now();
-
     const assignments = buildAssignmentsForUser(
       {
         role: userRole,
@@ -2831,6 +2840,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       throw new Error(invariantErr);
     }
 
+    const tempPass = generateRandomTempPassword(10);
+    const cleanUsername = ((servantData.phone || 'srv_' + Date.now()).replace(/[^a-zA-Z0-9_.]/g, '') || 'srv_' + Date.now()).trim();
+    const authEmail = generateUniqueInternalAuthEmail();
+    const encryptedHash = await hashPassword(tempPass);
+    const provisionedUid = await provisionFirebaseAuthUser(authEmail, tempPass);
+    if (!provisionedUid) {
+      const msg = 'تعذر إنشاء حساب الدخول السحابي للخادم. يرجى التأكد من الاتصال بالإنترنت وصلاحيات الحساب ثم المحاولة مجدداً.';
+      setSyncError(msg);
+      throw new Error(msg);
+    }
+    const newId = provisionedUid;
+
     const roleType = servantData.roleType || ((isPending || isDock) ? 'general_dock' : 'crew');
     const roleTitle =
       servantData.roleTitle ||
@@ -2843,9 +2864,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       assignments,
       roleType,
       roleTitle,
-      createdAt: new Date().toISOString().split('T')[0]
+      createdAt: getTodayLocalIsoDate()
     };
-    setServants(prev => [newServant, ...prev]);
 
     try {
       await addUserToFirestore({
@@ -2874,20 +2894,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         username: cleanUsername,
         phone: servantData.phone || ''
       });
+      setServants(prev => [newServant, ...prev]);
     } catch (err) {
-      console.warn('Failed to sync added servant to Firestore:', err);
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error('Failed to sync added servant to Firestore:', err);
+      setSyncError(`تعذر حفظ بيانات الخادم (${servantData.name}) في قاعدة البيانات: ${detail}`);
+      throw err instanceof Error ? err : new Error(detail);
     }
   };
 
   const batchMergeServants = async (
     creates: (Omit<Servant, 'id' | 'createdAt'> & { username?: string; tempPassword?: string })[],
     updates: { id: string; data: Partial<Servant> }[]
-  ): Promise<{ name: string; username: string; tempPassword: string }[]> => {
+  ): Promise<{
+    createdCredentials: { name: string; username: string; tempPassword: string }[];
+    failedAccounts: { name: string; username: string; reason: string }[];
+  }> => {
     const timestamp = Date.now();
-    const createdAtDate = new Date().toISOString().split('T')[0];
+    const createdAtDate = getTodayLocalIsoDate();
     const nowIso = new Date().toISOString();
 
     const createdCredentials: { name: string; username: string; tempPassword: string }[] = [];
+    const failedAccounts: { name: string; username: string; reason: string }[] = [];
     const newServants: Servant[] = [];
     const firestoreUserCreates: FirestoreUser[] = [];
     const aliasEntries: { authEmail: string; username?: string; phone?: string }[] = [];
@@ -2907,11 +2935,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
           : 'khadem';
 
       const cleanUsername = (sd.username || `srv_${timestamp}_${i}`).trim();
-      const rawTempPass = (sd.tempPassword || `Srv${Math.floor(1000 + Math.random() * 9000)}`).trim();
+      const rawTempPass = (sd.tempPassword || generateRandomTempPassword(10)).trim();
       const authEmail = generateUniqueInternalAuthEmail();
       const passwordHash = await hashPassword(rawTempPass);
       const provisionedUid = await provisionFirebaseAuthUser(authEmail, rawTempPass);
-      const newId = provisionedUid || `s_${timestamp}_${i}`;
+      if (!provisionedUid) {
+        failedAccounts.push({
+          name: sd.name,
+          username: cleanUsername,
+          reason: 'تعذر إنشاء حساب المصادقة السحابي (Firebase Auth)'
+        });
+        continue;
+      }
+      const newId = provisionedUid;
 
       const assignments = buildAssignmentsForUser(
         {
@@ -2992,18 +3028,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
       return { id: u.id, data };
     });
 
-    await batchMergeUsersInFirestore(firestoreUserCreates, firestoreUserUpdates, aliasEntries);
+    if (firestoreUserCreates.length > 0 || firestoreUserUpdates.length > 0) {
+      await batchMergeUsersInFirestore(firestoreUserCreates, firestoreUserUpdates, aliasEntries);
 
-    const updateMap = new Map(updates.map(u => [u.id, u.data]));
-    setServants(prev => {
-      const merged = prev.map(item => {
-        const patch = updateMap.get(item.id);
-        return patch ? { ...item, ...patch } : item;
+      const updateMap = new Map(updates.map(u => [u.id, u.data]));
+      setServants(prev => {
+        const merged = prev.map(item => {
+          const patch = updateMap.get(item.id);
+          return patch ? { ...item, ...patch } : item;
+        });
+        return newServants.length > 0 ? [...newServants, ...merged] : merged;
       });
-      return newServants.length > 0 ? [...newServants, ...merged] : merged;
-    });
+    }
 
-    return createdCredentials;
+    if (failedAccounts.length > 0) {
+      setSyncError(
+        `تعذر إنشاء حسابات المصادقة لـ (${failedAccounts.length}) خادم أثناء الاستيراد: ${failedAccounts
+          .map(f => f.name)
+          .slice(0, 5)
+          .join('، ')}${failedAccounts.length > 5 ? '...' : ''}`
+      );
+    }
+
+    return { createdCredentials, failedAccounts };
   };
 
   const updateServant = async (id: string, servantData: Partial<Servant>) => {
@@ -3390,8 +3437,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     status: AttendanceStatus,
     note?: string
   ) => {
-    const recordedByUid = currentUserRef.current?.id || '';
-    if (recordedByUid && personId === recordedByUid) {
+    const authUid = auth.currentUser?.uid || '';
+    if (!authUid) {
+      const msg = 'تعذر تسجيل الحضور: جلسة المصادقة السحابية غير مفعلة. يرجى إعادة تسجيل الدخول.';
+      setSyncError(msg);
+      throw new Error(msg);
+    }
+    const appUserId = currentUserRef.current?.id || '';
+    const recordedByUid = authUid;
+    if (personId === authUid || (appUserId && personId === appUserId)) {
       console.warn('Blocked self-attendance attempt for user:', recordedByUid);
       return;
     }
@@ -3444,8 +3498,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
     personIds: string[],
     status: AttendanceStatus
   ) => {
-    const recordedByUid = currentUserRef.current?.id || '';
-    const allowedPersonIds = recordedByUid ? personIds.filter(id => id !== recordedByUid) : personIds;
+    const authUid = auth.currentUser?.uid || '';
+    if (!authUid) {
+      const msg = 'تعذر تسجيل الحضور الجماعي: جلسة المصادقة السحابية غير مفعلة. يرجى إعادة تسجيل الدخول.';
+      setSyncError(msg);
+      throw new Error(msg);
+    }
+    const appUserId = currentUserRef.current?.id || '';
+    const recordedByUid = authUid;
+    const allowedPersonIds = personIds.filter(id => id !== authUid && id !== appUserId);
     if (allowedPersonIds.length === 0) return;
 
     setAttendance(prev => {
@@ -3977,6 +4038,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children:
         users,
         pendingRegistrations,
         isRootInitialized,
+        syncError,
+        dismissSyncError,
         initializeRootAdmin,
         login,
         registerServant,

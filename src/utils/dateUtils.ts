@@ -57,3 +57,21 @@ export function isUpcomingBirthday(birthDateStr?: string, fallbackMonth?: number
   const days = getDaysUntilBirthday(birthDateStr, fallbackMonth);
   return days >= 0 && days <= withinDays;
 }
+
+/**
+ * Formats a Date object as local YYYY-MM-DD (avoiding UTC day-shift bugs from toISOString()).
+ */
+export function formatLocalIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Returns today's date in the user's local timezone as YYYY-MM-DD.
+ */
+export function getTodayLocalIsoDate(): string {
+  return formatLocalIsoDate(new Date());
+}
+

@@ -70,6 +70,7 @@ function getStoreFilePath(): string {
 }
 
 let memoryCache: StoredAppState | null = null;
+let warnedEphemeralVercelStore = false;
 
 export async function readStore(): Promise<StoredAppState> {
   const filePath = getStoreFilePath();
@@ -103,10 +104,20 @@ export async function writeStore(nextState: StoredAppState): Promise<StoredAppSt
   };
   memoryCache = payload;
 
+  if (process.env.VERCEL && !warnedEphemeralVercelStore) {
+    warnedEphemeralVercelStore = true;
+    console.warn(
+      'dbStore notice: Vercel /tmp storage is ephemeral across serverless invocations. Use Firebase Firestore as the primary persistent database.'
+    );
+  }
+
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   try {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, JSON.stringify(payload, null, 2), 'utf-8');
+    await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), 'utf-8');
+    await fs.rename(tmpPath, filePath);
   } catch (err) {
+    await fs.unlink(tmpPath).catch(() => undefined);
     console.warn('dbStore write warning:', err instanceof Error ? err.message : String(err));
   }
   return payload;

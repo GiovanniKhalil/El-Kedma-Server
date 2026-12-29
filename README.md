@@ -90,6 +90,9 @@ Additional fine-grained flags (`isAdminAssistant`, `canAssignMakhdomeen`) allow 
   - **Client Layer (`cryptoUtils.ts`)**: Passwords are hashed using salted SHA-256 (`window.crypto.subtle.digest` with a pure-JS SHA-256 fallback) for administrative verification gates (such as confirming sensitive root-account edits in `UserManagementModal`). Update payloads pass through `sanitizeFirestoreUpdatePayload` to strip plaintext passwords, masked placeholders, and immutable audit fields (`createdAt`, `ownerUid`).
   - **Server Layer (`server.ts`)**: The Express API hashes passwords with `crypto.scryptSync` (16-byte random salt, 64-byte derived key), supports constant-time verification (`crypto.timingSafeEqual`), and signs Bearer session tokens using HMAC-SHA256 (`base64url` payload + signature).
 - **Non-Disruptive Admin Provisioning**: Creating accounts or resetting passwords for other users provisions credentials via a secondary Firebase Auth instance and migrates `/users/{oldUid}` references (`migrateUserAuthUidInFirestore`) without signing out the administrator.
+- **Known Client-Side Limitations & Recommended Admin SDK Follow-Up**:
+  - When an administrator resets another user's password via `resetUserTempPassword`, the client SDK cannot delete or update the old Firebase Auth user directly. It provisions a new Auth UID and migrates `/users/{oldUid}` and linked references (leaving the old Auth account inactive until cleaned up).
+  - Migrating these operations to server-side endpoints using the **Firebase Admin SDK** is recommended in a future phase to support: (1) deleting orphaned old Auth UIDs on password reset/user deletion, (2) server-side `login_aliases` resolution, (3) server-side cleanup of any legacy `/pending_registrations` documents containing older fields, and (4) offloading inline PDF uploads to Firebase Storage.
 
 ### Firestore Database Structure & Security Rules
 `firestore.rules` starts with a global default-deny catch-all (`allow read, write: if false`) and requires non-anonymous authenticated membership (`isApprovedStaff()`) for all operational collections:
@@ -113,12 +116,11 @@ Extracted directly from `package.json`:
 
 - **Frontend Core**: React (`^19.0.1`), React DOM (`^19.0.1`), TypeScript (`~5.8.2`)
 - **Build Tooling & Bundling**: Vite (`^6.2.3`), `@vitejs/plugin-react` (`^5.0.4`), `esbuild` (`^0.25.0`), `tsx` (`^4.21.0`)
-- **Styling & Animation**: Tailwind CSS (`^4.1.14`), `@tailwindcss/vite` (`^4.1.14`), `autoprefixer` (`^10.4.21`), `motion` (`^12.23.24`), `lucide-react` (`^0.546.0`)
+- **Styling & Icons**: Tailwind CSS (`^4.1.14`), `@tailwindcss/vite` (`^4.1.14`), `autoprefixer` (`^10.4.21`), `lucide-react` (`^0.546.0`)
 - **PWA & Offline Support**: `vite-plugin-pwa` (`^1.3.0`)
 - **Backend & Server**: Express (`^4.21.2`), `dotenv` (`^17.2.3`), Node.js `crypto` & `fs/promises`
 - **Cloud Database & Auth**: Firebase (`^12.19.0` — Authentication & Cloud Firestore)
 - **Spreadsheets & Reporting**: SheetJS / `xlsx` (`^0.18.5`)
-- **Additional Installed SDK**: `@google/genai` (`^2.4.0`)
 
 ---
 
@@ -169,7 +171,7 @@ Variables defined in `.env.example` (plus optional server runtime settings used 
   ```bash
   npm run lint
   ```
-- **Production Build** (builds Vite bundle into `dist/` and compiles `server/dbStore.ts` to `server/dbStore.js`):
+- **Production Build** (builds Vite bundle into `dist/`, compiles `server.ts` to `server.js`, and compiles `server/dbStore.ts` to `server/dbStore.js`):
   ```bash
   npm run build
   ```

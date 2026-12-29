@@ -48,6 +48,7 @@ export interface SmartImportWizardModalProps {
 }
 
 type CreatedCred = { name: string; username: string; tempPassword: string };
+type FailedAccount = { name: string; username: string; reason: string };
 
 export const SmartImportWizardModal: React.FC<SmartImportWizardModalProps> = ({
   isOpen,
@@ -84,6 +85,7 @@ export const SmartImportWizardModal: React.FC<SmartImportWizardModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [createdCreds, setCreatedCreds] = useState<CreatedCred[]>([]);
+  const [failedAccounts, setFailedAccounts] = useState<FailedAccount[]>([]);
   const [copiedCreds, setCopiedCreds] = useState(false);
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
 
@@ -108,6 +110,7 @@ export const SmartImportWizardModal: React.FC<SmartImportWizardModalProps> = ({
       setIsSaving(false);
       setErrorMsg(null);
       setCreatedCreds([]);
+      setFailedAccounts([]);
       setCopiedCreds(false);
       setDoneSummary(null);
     }
@@ -359,12 +362,16 @@ export const SmartImportWizardModal: React.FC<SmartImportWizardModalProps> = ({
           }
         }
 
-        const creds = await batchMergeServants(creates, updates);
-        const msg = `تم الحفظ بنجاح: ${creates.length} خادم جديد، ${updates.length} تحديث، وتخطي ${summary.skipCount} مكرر.`;
-        onSuccess?.(msg);
+        const { createdCredentials: creds, failedAccounts: failed } = await batchMergeServants(creates, updates);
+        const failedPart = failed.length > 0 ? `، وتعذر إنشاء ${failed.length} حساب` : '';
+        const msg = `تمت العملية: ${creds.length} خادم جديد، ${updates.length} تحديث، وتخطي ${summary.skipCount} مكرر${failedPart}.`;
+        if (creds.length > 0 || updates.length > 0) {
+          onSuccess?.(msg);
+        }
 
-        if (creds.length > 0) {
+        if (creds.length > 0 || failed.length > 0) {
           setCreatedCreds(creds);
+          setFailedAccounts(failed);
           setDoneSummary(msg);
         } else {
           onClose();
@@ -474,49 +481,78 @@ export const SmartImportWizardModal: React.FC<SmartImportWizardModalProps> = ({
           {/* Post-save Credentials Screen (Servants only when new accounts were generated) */}
           {doneSummary ? (
             <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
-                  <p className="font-black">{doneSummary}</p>
-                  <p className="text-[11px] font-medium">
-                    تم تشفير كافة كلمات المرور باستخدام SHA-256 قبل الحفظ. احتفظ بهذه القائمة الآن لتسليمها للخدام الجدد.
-                  </p>
+              {createdCreds.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                    <p className="font-black">{doneSummary}</p>
+                    <p className="text-[11px] font-medium">
+                      تم تشفير كافة كلمات المرور باستخدام SHA-256 قبل الحفظ. احتفظ بهذه القائمة الآن لتسليمها للخدام الجدد.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-slate-800 dark:text-stone-200 flex items-center gap-1.5">
-                  <KeyRound className="w-4 h-4 text-[#7A1523] dark:text-[#D4AF37]" />
-                  <span>بيانات الدخول المؤقتة ({createdCreds.length} حساب جديد)</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyCredentials}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7A1523] text-white text-xs font-bold cursor-pointer hover:bg-[#5f101b]"
-                >
-                  {copiedCreds ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedCreds ? 'تم النسخ' : 'نسخ الكل'}</span>
-                </button>
-              </div>
-
-              <div className="max-h-[45vh] overflow-y-auto space-y-2 rounded-xl border border-amber-200/70 dark:border-[#4d1d2c] p-2 bg-[#FAF7F2] dark:bg-[#14060d]">
-                {createdCreds.map((c, idx) => (
-                  <div
-                    key={`${c.username}_${idx}`}
-                    className="p-2.5 rounded-xl bg-white dark:bg-[#1e0b14] border border-amber-200/60 dark:border-[#3c1524] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
-                  >
-                    <span className="font-black text-slate-900 dark:text-stone-100">{c.name}</span>
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]" dir="ltr">
-                      <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-[#2c121e] text-[#7A1523] dark:text-[#f2d485] border border-amber-200/80 dark:border-[#4d1d2c]">
-                        {c.username}
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                        {c.tempPassword}
-                      </span>
+              {failedAccounts.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 space-y-2">
+                  <div className="flex items-start gap-2 text-xs text-rose-900 dark:text-rose-200">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-black">تعذر إنشاء {failedAccounts.length} حساب خادم (لم يتم حفظهم كحسابات معطلة):</p>
+                      <p className="text-[11px] opacity-90 mt-0.5">يمكنك إعادة المحاولة بإضافتهم يدوياً أو إعادة رفعهم بعد التأكد من الاتصال.</p>
                     </div>
                   </div>
-                ))}
-              </div>
+                  <div className="max-h-32 overflow-y-auto space-y-1.5">
+                    {failedAccounts.map((f, idx) => (
+                      <div
+                        key={`${f.username}_${idx}`}
+                        className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#220a14] border border-rose-200/70 dark:border-rose-900 text-[11px] flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                      >
+                        <span className="font-bold text-rose-900 dark:text-rose-200">{f.name}</span>
+                        <span className="text-rose-700 dark:text-rose-300">{f.reason}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {createdCreds.length > 0 && (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-800 dark:text-stone-200 flex items-center gap-1.5">
+                      <KeyRound className="w-4 h-4 text-[#7A1523] dark:text-[#D4AF37]" />
+                      <span>بيانات الدخول المؤقتة ({createdCreds.length} حساب جديد)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyCredentials}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7A1523] text-white text-xs font-bold cursor-pointer hover:bg-[#5f101b]"
+                    >
+                      {copiedCreds ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedCreds ? 'تم النسخ' : 'نسخ الكل'}</span>
+                    </button>
+                  </div>
+
+                  <div className="max-h-[45vh] overflow-y-auto space-y-2 rounded-xl border border-amber-200/70 dark:border-[#4d1d2c] p-2 bg-[#FAF7F2] dark:bg-[#14060d]">
+                    {createdCreds.map((c, idx) => (
+                      <div
+                        key={`${c.username}_${idx}`}
+                        className="p-2.5 rounded-xl bg-white dark:bg-[#1e0b14] border border-amber-200/60 dark:border-[#3c1524] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                      >
+                        <span className="font-black text-slate-900 dark:text-stone-100">{c.name}</span>
+                        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]" dir="ltr">
+                          <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-[#2c121e] text-[#7A1523] dark:text-[#f2d485] border border-amber-200/80 dark:border-[#4d1d2c]">
+                            {c.username}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            {c.tempPassword}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <>
